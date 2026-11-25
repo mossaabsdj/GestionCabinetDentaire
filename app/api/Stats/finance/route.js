@@ -55,6 +55,7 @@ export async function GET(req) {
       include: {
         patient: { select: { id: true, nom: true, telephone: true } },
         traitement: { select: { id: true, description: true, dent: true } },
+        consultation: { select: { id: true, motifDeConsultation: true, prix: true, createdAt: true } },
       },
     });
 
@@ -101,14 +102,23 @@ export async function GET(req) {
     // 6. Net Profit for the selected period
     const periodBenefice = totalEncaisse - totalDepenses;
 
-    // 7. Global debtor calculation across all clinic treatments
-    const globalTreatments = await prisma.traitement.findMany({
-      where: { statut: { not: "ANNULE" } },
-      include: {
-        versements: true,
-        patient: { select: { id: true, nom: true } },
-      },
-    });
+    // 7. Global debtor calculation across all clinic treatments and consultations
+    const [globalTreatments, globalConsultations] = await Promise.all([
+      prisma.traitement.findMany({
+        where: { statut: { not: "ANNULE" } },
+        include: {
+          versements: true,
+          patient: { select: { id: true, nom: true } },
+        },
+      }),
+      prisma.consultation.findMany({
+        where: { prix: { gt: 0 } },
+        include: {
+          paiements: true,
+          patient: { select: { id: true, nom: true } },
+        },
+      }),
+    ]);
 
     let globalTotalBilled = 0;
     let globalTotalPaid = 0;
@@ -129,6 +139,32 @@ export async function GET(req) {
       }
       patientBalances[pid].totalDu += billedT;
       const paid = (t.versements || []).reduce(
+        (acc, v) => acc + (Number(v.montant) || 0),
+        0
+      );
+      globalTotalPaid += paid;
+      patientBalances[pid].totalPaye += paid;
+      patientBalances[pid].reste = Math.max(
+        0,
+        patientBalances[pid].totalDu - patientBalances[pid].totalPaye
+      );
+    }
+
+    for (const c of globalConsultations) {
+      const billedC = Number(c.prix) || 0;
+      globalTotalBilled += billedC;
+      const pid = c.patientId;
+      if (!patientBalances[pid]) {
+        patientBalances[pid] = {
+          patientId: pid,
+          nom: c.patient?.nom || `Patient #${pid}`,
+          totalDu: 0,
+          totalPaye: 0,
+          reste: 0,
+        };
+      }
+      patientBalances[pid].totalDu += billedC;
+      const paid = (c.paiements || []).reduce(
         (acc, v) => acc + (Number(v.montant) || 0),
         0
       );
@@ -254,6 +290,7 @@ export async function GET(req) {
       include: {
         patient: { select: { id: true, nom: true, telephone: true } },
         traitement: { select: { id: true, description: true, dent: true } },
+        consultation: { select: { id: true, motifDeConsultation: true, prix: true, createdAt: true } },
       },
     });
 
@@ -287,7 +324,12 @@ export async function GET(req) {
       patientId: p.patientId,
       patientTelephone: p.patient?.telephone || null,
       montant: Number(p.montant) || 0,
-      traitementDesc: p.traitement?.description || "Versement libre",
+      type: p.consultationId ? "consultation" : "traitement",
+      consultationId: p.consultationId,
+      traitementId: p.traitementId,
+      traitementDesc: p.consultation
+        ? `Consultation${p.consultation.motifDeConsultation ? ` : ${p.consultation.motifDeConsultation}` : ""}`
+        : p.traitement?.description || "Soin",
       dent: p.traitement?.dent || null,
       note: p.note || null,
     }));

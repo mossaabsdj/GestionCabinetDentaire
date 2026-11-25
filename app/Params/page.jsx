@@ -23,6 +23,7 @@ import {
   ExternalLink,
   CheckCircle2,
   Sparkles,
+  Banknote,
 } from "lucide-react";
 import Swal from "sweetalert2";
 import {
@@ -70,6 +71,7 @@ const DEFAULT_CABINET_DATA = {
   cabinetName: "Cabinet Dentaire",
   cabinetNameAr: "عيادة طب الأسنان",
   numOrdre: "",
+  prixConsultation: 2000,
   address: "Rue Frères KAFI logts 38, 1er étage",
   addressAr: "شارع الإخوة كافي عقار 38 الطابق الأول",
   city: "El-Harrouch SKIKDA",
@@ -81,6 +83,7 @@ const DEFAULT_CABINET_DATA = {
 // === Tab definitions ===
 const TABS = [
   { id: "clinic", label: "En-tête & Informations du Cabinet", icon: Building2 },
+  { id: "finance", label: "Finance & Tarification", icon: Banknote },
   { id: "appearance", label: "Apparence & Thème", icon: Palette },
   { id: "backup", label: "Sauvegarde & Restauration", icon: Database },
 ];
@@ -985,6 +988,86 @@ export default function ParametrePage() {
               {HeaderPreview}
             </div>
           </div>
+        )}
+
+        {/* ===================== TAB: FINANCE & TARIFICATION ===================== */}
+        {activeTab === "finance" && (
+          <Card className="border border-gray-200 shadow-sm bg-white rounded-2xl">
+            <CardHeader>
+              <CardTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <Banknote className="w-5 h-5 text-[var(--color-600)]" />
+                Tarification & Paramètres Financiers
+              </CardTitle>
+              <CardDescription className="text-sm text-gray-600">
+                Configurez les tarifs standards et les paramètres de paiement par défaut du cabinet dentaire.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <form onSubmit={handleSaveCabinet} className="space-y-6 max-w-xl">
+                <div className="p-4 rounded-xl bg-[var(--color-50)] border border-[var(--color-200)] space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-2 rounded-lg bg-[var(--color-600)] text-white">
+                      <Banknote className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-gray-900">
+                        Prix de consultation par défaut
+                      </h4>
+                      <p className="text-xs text-gray-500">
+                        Tarif appliqué automatiquement lors de la création d'une consultation sans soin dentaire associé.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-2">
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      Tarif standard de la consultation (DZD) *
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        required
+                        value={cabinet.prixConsultation ?? 2000}
+                        onChange={(e) =>
+                          handleCabinetChange("prixConsultation", parseFloat(e.target.value) || 0)
+                        }
+                        className={`${inputBase} font-bold text-base text-[var(--color-800)] pr-16`}
+                        placeholder="Ex: 2000"
+                      />
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">
+                        DZD
+                      </span>
+                    </div>
+                    <p className="text-2xs text-gray-500 mt-1.5">
+                      Ce tarif sera pré-rempli dans la fenêtre d'enregistrement de consultation. Le bouton vert « Payé » permettra d'encaisser directement ce montant ou d'enregistrer un versement partiel.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingCabinet}
+                    className="px-5 py-2.5 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-xl text-sm font-semibold transition-colors shadow-sm disabled:opacity-50 inline-flex items-center gap-2"
+                  >
+                    {savingCabinet ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Enregistrement...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4" />
+                        Enregistrer la tarification
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
         )}
 
         {/* ===================== TAB 2: APPEARANCE ===================== */}

@@ -31,6 +31,9 @@ import {
   CalendarDays,
   Percent,
   Loader2,
+  ChevronDown,
+  Check,
+  Stethoscope,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -66,12 +69,21 @@ import {
 } from "recharts";
 import Swal from "sweetalert2";
 
+const PERIODS = [
+  { id: "today", label: "Aujourd'hui" },
+  { id: "week", label: "Cette semaine" },
+  { id: "month", label: "Ce mois" },
+  { id: "select_month", label: "Sélectionner un mois" },
+  { id: "all", label: "Toutes les dates" },
+];
+
 export default function FinanceDashboardPage() {
   // Navigation / Tabs state: 'finance' | 'statistiques'
   const [activeTab, setActiveTab] = useState("finance");
 
   // Date filter state: 'today' | 'week' | 'month' (default) | 'select_month' | 'all'
   const [period, setPeriod] = useState("month");
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
 
   // Month picker state (for 'select_month')
   const currentYearMonth = () => {
@@ -99,14 +111,21 @@ export default function FinanceDashboardPage() {
   const [patientsList, setPatientsList] = useState([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [versementTargetType, setVersementTargetType] = useState("traitement"); // "traitement" | "consultation"
   const [patientTreatments, setPatientTreatments] = useState([]);
   const [selectedTraitementId, setSelectedTraitementId] = useState("");
+  const [patientConsultations, setPatientConsultations] = useState([]);
+  const [selectedConsultationId, setSelectedConsultationId] = useState("");
+  const [deleteVersementTargetId, setDeleteVersementTargetId] = useState(null);
+  const [deletingVersement, setDeletingVersement] = useState(false);
+  const [financeToast, setFinanceToast] = useState("");
   const [versementMontant, setVersementMontant] = useState("");
   const [versementDate, setVersementDate] = useState("");
   const [versementNote, setVersementNote] = useState("");
   const [versementSubmitting, setVersementSubmitting] = useState(false);
   const [patientSearchInModal, setPatientSearchInModal] = useState("");
   const [versementFormError, setVersementFormError] = useState("");
+  const [loadingPatientItems, setLoadingPatientItems] = useState(false);
 
   const selectedPatient = useMemo(() => {
     return (
@@ -120,6 +139,32 @@ export default function FinanceDashboardPage() {
       null
     );
   }, [patientTreatments, selectedTraitementId]);
+
+  const selectedConsultation = useMemo(() => {
+    return (
+      patientConsultations.find((c) => c.id === Number(selectedConsultationId)) ||
+      null
+    );
+  }, [patientConsultations, selectedConsultationId]);
+
+  const maxAllowedAmount = useMemo(() => {
+    if (editingVersement) {
+      const currentPaid = Number(editingVersement.montant) || 0;
+      if (versementTargetType === "traitement") {
+        return (selectedTraitement?.resteAPayer || 0) + currentPaid;
+      } else {
+        return (selectedConsultation?.resteAPayer || 0) + currentPaid;
+      }
+    }
+    if (versementTargetType === "traitement") {
+      return selectedTraitement?.resteAPayer !== undefined
+        ? Number(selectedTraitement.resteAPayer)
+        : undefined;
+    }
+    return selectedConsultation?.resteAPayer !== undefined
+      ? Number(selectedConsultation.resteAPayer)
+      : undefined;
+  }, [editingVersement, versementTargetType, selectedTraitement, selectedConsultation]);
 
   // Depense Modal states (Add / Edit)
   const [depenseModalOpen, setDepenseModalOpen] = useState(false);
@@ -137,6 +182,7 @@ export default function FinanceDashboardPage() {
       return {
         startDate: startStr,
         endDate: startStr,
+        shortLabel: "Aujourd'hui",
         label: `Aujourd'hui (${now.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })})`,
       };
     }
@@ -152,6 +198,7 @@ export default function FinanceDashboardPage() {
       return {
         startDate: startStr,
         endDate: endStr,
+        shortLabel: "Cette semaine",
         label: `Cette semaine (${monday.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} au ${sunday.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })})`,
       };
     }
@@ -163,10 +210,12 @@ export default function FinanceDashboardPage() {
       const endStr = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
 
       const monthName = start.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      const formatted = monthName.charAt(0).toUpperCase() + monthName.slice(1);
       return {
         startDate: startStr,
         endDate: endStr,
-        label: monthName.charAt(0).toUpperCase() + monthName.slice(1),
+        shortLabel: "Ce mois",
+        label: formatted,
       };
     }
     if (period === "select_month") {
@@ -180,21 +229,29 @@ export default function FinanceDashboardPage() {
       const endStr = `${year}-${String(month).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
 
       const monthName = start.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      const formatted = monthName.charAt(0).toUpperCase() + monthName.slice(1);
       return {
         startDate: startStr,
         endDate: endStr,
-        label: monthName.charAt(0).toUpperCase() + monthName.slice(1),
+        shortLabel: formatted,
+        label: formatted,
       };
     }
     // "all"
     return {
       startDate: null,
       endDate: null,
+      shortLabel: "Toutes les dates",
       label: "Tout l'historique (Global)",
     };
   };
 
   const currentPeriodInfo = computeDateRange();
+
+  const handleSelectPeriod = (id) => {
+    setPeriod(id);
+    if (id !== "select_month") setPeriodMenuOpen(false);
+  };
 
   // Fetch all finance statistics and lists for the selected period
   const fetchFinanceData = async () => {
@@ -245,32 +302,68 @@ export default function FinanceDashboardPage() {
     }
   };
 
-  // When patient is selected in versement modal, load patient's treatments
+  // When patient is selected in versement modal, load patient's treatments and consultations
   const handlePatientSelectChange = async (patientId) => {
     setSelectedPatientId(patientId);
     setSelectedTraitementId("");
+    setSelectedConsultationId("");
     setPatientTreatments([]);
+    setPatientConsultations([]);
+    setVersementMontant("");
     setVersementFormError("");
 
     if (!patientId) return;
 
+    setLoadingPatientItems(true);
     try {
-      const res = await fetch(`/api/traitements?patientId=${patientId}`);
-      if (res.ok) {
-        const trData = await res.json();
-        const treatmentsWithRemaining = (trData || []).filter(
+      const [resTr, resCons] = await Promise.all([
+        fetch(`/api/traitements?patientId=${patientId}`),
+        fetch(`/api/Consulter?patientId=${patientId}`),
+      ]);
+
+      let treatmentsWithRemaining = [];
+      if (resTr.ok) {
+        const trData = await resTr.json();
+        treatmentsWithRemaining = (trData || []).filter(
           (t) =>
             t.statut !== "ANNULE" &&
-            (t.resteAPayer === undefined || t.resteAPayer > 0)
+            (t.resteAPayer === undefined || Number(t.resteAPayer) > 0.001)
         );
         setPatientTreatments(treatmentsWithRemaining);
-        if (treatmentsWithRemaining.length > 0) {
-          setSelectedTraitementId(String(treatmentsWithRemaining[0].id));
-        }
+      }
+
+      let consultationsWithRemaining = [];
+      if (resCons.ok) {
+        const consData = await resCons.json();
+        consultationsWithRemaining = (consData || [])
+          .filter((c) => (Number(c.prix) || 0) > 0)
+          .map((c) => {
+            const prix = Number(c.prix) || 0;
+            const paid = (c.paiements || []).reduce(
+              (acc, p) => acc + (Number(p.montant) || 0),
+              0
+            );
+            const reste = Math.max(0, prix - paid);
+            return { ...c, prix, totalPaye: paid, resteAPayer: reste };
+          })
+          .filter((c) => c.resteAPayer > 0.001);
+        setPatientConsultations(consultationsWithRemaining);
+      }
+
+      if (treatmentsWithRemaining.length > 0) {
+        setVersementTargetType("traitement");
+        setSelectedTraitementId(String(treatmentsWithRemaining[0].id));
+        setVersementMontant(String(treatmentsWithRemaining[0].resteAPayer || ""));
+      } else if (consultationsWithRemaining.length > 0) {
+        setVersementTargetType("consultation");
+        setSelectedConsultationId(String(consultationsWithRemaining[0].id));
+        setVersementMontant(String(consultationsWithRemaining[0].resteAPayer || ""));
       }
     } catch (err) {
-      console.error("Erreur chargement soins patient:", err);
-      setVersementFormError("Erreur lors de la récupération des soins du patient.");
+      console.error("Erreur chargement soins/consultations patient:", err);
+      setVersementFormError("Erreur lors de la récupération des soins et consultations du patient.");
+    } finally {
+      setLoadingPatientItems(false);
     }
   };
 
@@ -281,22 +374,25 @@ export default function FinanceDashboardPage() {
     setEditingVersement(null);
     setSelectedPatientId("");
     setSelectedTraitementId("");
+    setSelectedConsultationId("");
     setPatientTreatments([]);
+    setPatientConsultations([]);
+    setVersementTargetType("traitement");
     setVersementMontant("");
     setVersementDate(new Date().toISOString().split("T")[0]);
     setVersementNote("");
     setPatientSearchInModal("");
     setVersementFormError("");
     setVersementModalOpen(true);
-    if (patientsList.length === 0) {
-      fetchPatientsForModal();
-    }
+    fetchPatientsForModal();
   };
 
   const handleOpenEditVersement = async (v) => {
     setEditingVersement(v);
     setSelectedPatientId(String(v.patientId || ""));
     setSelectedTraitementId(String(v.traitementId || ""));
+    setSelectedConsultationId(String(v.consultationId || ""));
+    setVersementTargetType(v.consultationId ? "consultation" : "traitement");
     setVersementMontant(String(v.montant || ""));
     const dStr = v.date
       ? new Date(v.date).toISOString().split("T")[0]
@@ -307,13 +403,33 @@ export default function FinanceDashboardPage() {
     setVersementModalOpen(true);
 
     if (v.patientId) {
+      setLoadingPatientItems(true);
       try {
-        const res = await fetch(`/api/traitements?patientId=${v.patientId}`);
-        if (res.ok) {
-          const trData = await res.json();
+        const [resTr, resCons] = await Promise.all([
+          fetch(`/api/traitements?patientId=${v.patientId}`),
+          fetch(`/api/Consulter?patientId=${v.patientId}`),
+        ]);
+        if (resTr.ok) {
+          const trData = await resTr.json();
           setPatientTreatments(trData || []);
         }
-      } catch (_) {}
+        if (resCons.ok) {
+          const consData = await resCons.json();
+          const mappedCons = (consData || []).map((c) => {
+            const prix = Number(c.prix) || 0;
+            const paid = (c.paiements || []).reduce(
+              (acc, p) => acc + (Number(p.montant) || 0),
+              0
+            );
+            const reste = Math.max(0, prix - paid);
+            return { ...c, prix, totalPaye: paid, resteAPayer: reste };
+          });
+          setPatientConsultations(mappedCons || []);
+        }
+      } catch (_) {
+      } finally {
+        setLoadingPatientItems(false);
+      }
     }
   };
 
@@ -327,9 +443,16 @@ export default function FinanceDashboardPage() {
         return;
       }
 
-      if (!selectedTraitementId) {
+      if (versementTargetType === "traitement" && !selectedTraitementId) {
         setVersementFormError(
           "Veuillez associer le versement à un traitement ayant un solde restant."
+        );
+        return;
+      }
+
+      if (versementTargetType === "consultation" && !selectedConsultationId) {
+        setVersementFormError(
+          "Veuillez associer le versement à une consultation ayant un solde restant."
         );
         return;
       }
@@ -341,16 +464,15 @@ export default function FinanceDashboardPage() {
       return;
     }
 
-    if (selectedTraitement) {
-      const reste = selectedTraitement.resteAPayer || 0;
-      if (parsedMontant > reste + 0.001) {
-        setVersementFormError(
-          `Le versement dépasse le solde restant (${reste.toLocaleString(
-            "fr-FR"
-          )} DZD) pour ce traitement.`
-        );
-        return;
-      }
+    if (maxAllowedAmount !== undefined && parsedMontant > maxAllowedAmount + 0.001) {
+      setVersementFormError(
+        `Le versement (${parsedMontant.toLocaleString(
+          "fr-FR"
+        )} DZD) dépasse le montant maximum autorisé (${maxAllowedAmount.toLocaleString(
+          "fr-FR"
+        )} DZD).`
+      );
+      return;
     }
 
     setVersementSubmitting(true);
@@ -377,18 +499,25 @@ export default function FinanceDashboardPage() {
           );
       } else {
         // Create new payment
+        const payload = {
+          patientId: Number(selectedPatientId),
+          montant: parsedMontant,
+          note: versementNote.trim() || null,
+          date: versementDate
+            ? new Date(versementDate).toISOString()
+            : new Date().toISOString(),
+        };
+
+        if (versementTargetType === "consultation") {
+          payload.consultationId = Number(selectedConsultationId);
+        } else {
+          payload.traitementId = Number(selectedTraitementId);
+        }
+
         const res = await fetch("/api/versements", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            patientId: Number(selectedPatientId),
-            traitementId: Number(selectedTraitementId),
-            montant: parsedMontant,
-            note: versementNote.trim() || null,
-            date: versementDate
-              ? new Date(versementDate).toISOString()
-              : new Date().toISOString(),
-          }),
+          body: JSON.stringify(payload),
         });
 
         const resData = await res.json();
@@ -402,11 +531,19 @@ export default function FinanceDashboardPage() {
       setVersementModalOpen(false);
       setSelectedPatientId("");
       setSelectedTraitementId("");
+      setSelectedConsultationId("");
       setPatientTreatments([]);
+      setPatientConsultations([]);
       setVersementMontant("");
       setVersementNote("");
       setVersementDate(new Date().toISOString().split("T")[0]);
       setVersementFormError("");
+      setFinanceToast(
+        editingVersement
+          ? "Versement modifié avec succès."
+          : "Nouveau versement enregistré avec succès."
+      );
+      setTimeout(() => setFinanceToast(""), 3500);
 
       await fetchFinanceData();
     } catch (err) {
@@ -419,44 +556,25 @@ export default function FinanceDashboardPage() {
     }
   };
 
-  const handleDeleteVersement = async (id) => {
-    const confirm = await Swal.fire({
-      title: "Supprimer ce versement ?",
-      text: "Cette action est irréversible et recalculera la dette du patient et la trésorerie.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#64748b",
-      confirmButtonText: "Oui, supprimer",
-      cancelButtonText: "Annuler",
-    });
-
-    if (!confirm.isConfirmed) return;
-
+  const confirmDeleteVersement = async () => {
+    if (!deleteVersementTargetId) return;
+    setDeletingVersement(true);
     try {
-      const res = await fetch(`/api/versements?id=${id}`, {
+      const res = await fetch(`/api/versements?id=${deleteVersementTargetId}`, {
         method: "DELETE",
       });
       const resData = await res.json();
       if (!res.ok) throw new Error(resData.error || "Erreur lors de la suppression");
 
-      Swal.fire({
-        icon: "success",
-        title: "Supprimé !",
-        text: "Le versement a été supprimé.",
-        timer: 1600,
-        showConfirmButton: false,
-      });
-
-      fetchFinanceData();
+      setDeleteVersementTargetId(null);
+      setFinanceToast("Le versement a été supprimé.");
+      setTimeout(() => setFinanceToast(""), 3500);
+      await fetchFinanceData();
     } catch (err) {
       console.error(err);
-      Swal.fire({
-        icon: "error",
-        title: "Erreur",
-        text: err.message || "Impossible de supprimer le versement.",
-        confirmButtonColor: "#ef4444",
-      });
+      setVersementFormError("Impossible de supprimer le versement.");
+    } finally {
+      setDeletingVersement(false);
     }
   };
 
@@ -656,16 +774,23 @@ export default function FinanceDashboardPage() {
     [filteredDepenses]
   );
 
-  // Filtered patients for dropdown in modal
+  // Filtered patients for dropdown in modal: ONLY patients with remaining debt (credit)
   const modalFilteredPatients = useMemo(() => {
-    if (!patientSearchInModal.trim()) return patientsList;
-    const q = patientSearchInModal.toLowerCase();
-    return patientsList.filter(
+    let list = patientsList.filter(
       (pt) =>
-        pt.nom?.toLowerCase().includes(q) ||
-        pt.telephone?.toLowerCase().includes(q)
+        (Number(pt.detteRestante) || 0) > 0.001 ||
+        (selectedPatientId && pt.id === Number(selectedPatientId))
     );
-  }, [patientsList, patientSearchInModal]);
+    if (patientSearchInModal.trim()) {
+      const q = patientSearchInModal.toLowerCase();
+      list = list.filter(
+        (pt) =>
+          pt.nom?.toLowerCase().includes(q) ||
+          pt.telephone?.toLowerCase().includes(q)
+      );
+    }
+    return list.sort((a, b) => (a.nom || "").localeCompare(b.nom || ""));
+  }, [patientsList, patientSearchInModal, selectedPatientId]);
 
   // Key KPI values
   const totalEncaissePeriod = Number(data?.totalEncaisse || 0);
@@ -682,167 +807,155 @@ export default function FinanceDashboardPage() {
     <div className="min-h-screen bg-gradient-to-br from-[var(--color-50)] via-white to-slate-50 p-3 sm:p-5 md:p-8">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* ======================================================== */}
-        {/* TOP HEADER: TITLE & TAB SWITCHER */}
+        {/* SUCCESS NOTIFICATION TOAST                               */}
         {/* ======================================================== */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-slate-200">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-gradient-to-tr from-[var(--color-600)] to-[var(--color-500)] text-white shadow-md flex-shrink-0">
-                <DollarSign className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
-                  Finances & Trésorerie
-                </h1>
-                <p className="text-xs md:text-sm text-slate-500 font-medium">
-                  Suivi des encaissements patients, des dépenses et de la rentabilité du cabinet
-                </p>
-              </div>
+        {financeToast && (
+          <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-sm text-emerald-800 shadow-2xs transition-all animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span className="font-semibold">{financeToast}</span>
+            </div>
+            <button
+              onClick={() => setFinanceToast("")}
+              className="text-emerald-600 hover:text-emerald-800 p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        {/* ======================================================== */}
+        {/* HEADER (avec onglets, filtre de période et rafraîchir)   */}
+        {/* ======================================================== */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[var(--color-600)] text-white shadow-md">
+              <DollarSign className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
+                Finances & Trésorerie
+              </h1>
+              <p className="text-xs md:text-sm text-slate-500 font-medium">
+                Suivi des encaissements patients, des dépenses et de la rentabilité du cabinet
+              </p>
             </div>
           </div>
 
-          {/* TABS SELECTOR & REFRESH */}
-          <div className="flex items-center gap-2">
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold shadow-inner">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Tabs selector */}
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setActiveTab("finance")}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
                   activeTab === "finance"
-                    ? "bg-white text-[var(--color-700)] shadow-sm font-bold"
+                    ? "bg-white text-[var(--color-700)] shadow-xs font-bold"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <DollarSign className="w-4 h-4 text-emerald-600" />
+                <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Finance & Trésorerie</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab("statistiques")}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
                   activeTab === "statistiques"
-                    ? "bg-white text-[var(--color-700)] shadow-sm font-bold"
+                    ? "bg-white text-[var(--color-700)] shadow-xs font-bold"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <BarChart3 className="w-4 h-4 text-blue-600" />
+                <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
                 <span>Statistiques</span>
               </button>
             </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={fetchFinanceData}
-              disabled={loading}
-              className="rounded-xl border-slate-200 hover:bg-slate-50 h-9 px-3"
-              title="Actualiser les données"
-            >
-              <RefreshCw
-                className={`w-4 h-4 text-slate-600 ${loading ? "animate-spin text-[var(--color-600)]" : ""}`}
-              />
-            </Button>
-          </div>
-        </div>
-
-        {/* ======================================================== */}
-        {/* DATE FILTERS BAR (Consistent across tabs & tables) */}
-        {/* ======================================================== */}
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-            <span className="text-slate-400 mr-1 flex items-center gap-1">
-              <Filter className="w-3.5 h-3.5" />
-              Période :
-            </span>
-
-            {/* Ce jour */}
-            <button
-              type="button"
-              onClick={() => setPeriod("today")}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                period === "today"
-                  ? "bg-[var(--color-600)] text-white shadow-sm font-bold"
-                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              Ce jour
-            </button>
-
-            {/* cette mois (default) */}
-            <button
-              type="button"
-              onClick={() => setPeriod("month")}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                period === "month"
-                  ? "bg-[var(--color-600)] text-white shadow-sm font-bold"
-                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              Ce mois
-            </button>
-
-            {/* Cette semaine */}
-            <button
-              type="button"
-              onClick={() => setPeriod("week")}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                period === "week"
-                  ? "bg-[var(--color-600)] text-white shadow-sm font-bold"
-                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              Cette semaine
-            </button>
-
-            {/* Sélectionner un mois */}
-            <div className="relative inline-flex items-center">
-              <button
+            {/* Period filter button + menu */}
+            <div className="relative">
+              <Button
                 type="button"
-                onClick={() => setPeriod("select_month")}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-                  period === "select_month"
-                    ? "bg-[var(--color-600)] text-white shadow-sm font-bold"
-                    : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
+                variant="outline"
+                onClick={() => setPeriodMenuOpen((v) => !v)}
+                className={`rounded-xl text-sm font-semibold flex items-center gap-2 border-slate-200 ${
+                  periodMenuOpen
+                    ? "bg-[var(--color-50)] text-[var(--color-700)] border-[var(--color-300)]"
+                    : "text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                <CalendarDays className="w-3.5 h-3.5" />
-                <span>Sélectionner un mois</span>
-              </button>
-            </div>
-
-            {/* Tout */}
-            <button
-              type="button"
-              onClick={() => setPeriod("all")}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
-                period === "all"
-                  ? "bg-[var(--color-600)] text-white shadow-sm font-bold"
-                  : "bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              Tout
-            </button>
-          </div>
-
-          {/* Month selector input if 'select_month' is active OR display active period badge */}
-          <div className="flex items-center gap-2 self-stretch md:self-auto justify-between md:justify-end">
-            {period === "select_month" && (
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 rounded-xl">
-                <span className="text-[11px] text-slate-500 font-medium">Mois :</span>
-                <input
-                  type="month"
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-slate-800 border-none outline-none focus:ring-0 cursor-pointer"
+                <Filter className="w-4 h-4" />
+                <span>{currentPeriodInfo.shortLabel}</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${
+                    periodMenuOpen ? "rotate-180" : ""
+                  }`}
                 />
-              </div>
-            )}
+              </Button>
 
-            <div className="text-xs bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 font-medium text-slate-700 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-500" />
-              <span>{currentPeriodInfo.label}</span>
+              {periodMenuOpen && (
+                <>
+                  {/* click outside to close */}
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setPeriodMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-64 z-30 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5">
+                    {PERIODS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPeriod(p.id)}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+                          period === p.id
+                            ? "bg-[var(--color-50)] text-[var(--color-700)] font-bold"
+                            : "text-slate-700 hover:bg-slate-50 font-medium"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {p.id === "select_month" && (
+                            <CalendarDays className="w-3.5 h-3.5" />
+                          )}
+                          {p.label}
+                        </span>
+                        {period === p.id && <Check className="w-4 h-4" />}
+                      </button>
+                    ))}
+
+                    {period === "select_month" && (
+                      <div className="mt-1.5 pt-2.5 px-2 pb-1.5 border-t border-slate-100 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 font-medium">Mois</span>
+                          <Input
+                            type="month"
+                            value={selectedMonth}
+                            onChange={(e) => setSelectedMonth(e.target.value)}
+                            className="w-44 text-xs py-1 h-8 rounded-lg border-slate-200"
+                          />
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => setPeriodMenuOpen(false)}
+                          className="w-full h-8 rounded-lg text-xs bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white"
+                        >
+                          Appliquer
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
+
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchFinanceData}
+              disabled={loading}
+              className="rounded-xl border-slate-200 hover:bg-slate-50 text-slate-600"
+              title="Rafraîchir"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
           </div>
         </div>
 
@@ -1036,16 +1149,9 @@ export default function FinanceDashboardPage() {
                     <div>
                       <CardTitle className="text-base font-bold text-slate-800 flex items-center gap-2">
                         Versements & Encaissements
-                        <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
-                          {filteredPaiements.length}
-                        </span>
+                       
                       </CardTitle>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Total affiché :{" "}
-                        <span className="font-bold text-emerald-700">
-                          +{displayedPaiementsTotal.toLocaleString("fr-FR")} DZD
-                        </span>
-                      </p>
+                    
                     </div>
                   </div>
 
@@ -1166,6 +1272,15 @@ export default function FinanceDashboardPage() {
                                   )}
                                 </div>
                                 <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1">
+                                  {pmt.type === "consultation" || pmt.consultationId ? (
+                                    <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.2 rounded font-bold">
+                                      Consultation
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.2 rounded font-bold">
+                                      Soin
+                                    </span>
+                                  )}
                                   {pmt.traitementDesc && (
                                     <span className="text-slate-600 font-medium truncate max-w-[170px]">
                                       {pmt.traitementDesc}
@@ -1205,7 +1320,7 @@ export default function FinanceDashboardPage() {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  onClick={() => handleDeleteVersement(pmt.id)}
+                                  onClick={() => setDeleteVersementTargetId(pmt.id)}
                                   className="h-7 w-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
                                   title="Supprimer"
                                 >
@@ -1245,16 +1360,9 @@ export default function FinanceDashboardPage() {
                     <div>
                       <CardTitle className="text-base font-bold text-slate-800 flex items-center gap-2">
                         Dépenses & Charges
-                        <span className="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-bold">
-                          {filteredDepenses.length}
-                        </span>
+                       
                       </CardTitle>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Total affiché :{" "}
-                        <span className="font-bold text-rose-700">
-                          -{displayedDepensesTotal.toLocaleString("fr-FR")} DZD
-                        </span>
-                      </p>
+                   
                     </div>
                   </div>
 
@@ -1956,11 +2064,20 @@ export default function FinanceDashboardPage() {
               )}
 
               {/* Patient Selector (when adding) */}
+              {/* Patient Selector (when adding) */}
               {!editingVersement && (
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
-                    Patient *
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider">
+                      Patient *
+                    </label>
+                    {loadingPatients && (
+                      <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                        <Loader2 className="w-3 h-3 animate-spin text-[var(--color-600)]" />
+                        Chargement des patients...
+                      </span>
+                    )}
+                  </div>
                   <div className="space-y-1.5">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1978,70 +2095,199 @@ export default function FinanceDashboardPage() {
                       required
                       className="w-full h-11 px-3 rounded-xl border border-[var(--color-200)] dark:border-border bg-white dark:bg-card text-foreground focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] text-sm outline-none transition-all"
                     >
-                      <option value="">Sélectionner un patient...</option>
-                      {modalFilteredPatients.map((pt) => (
-                        <option key={pt.id} value={pt.id}>
-                          {pt.nom} {pt.telephone ? `(${pt.telephone})` : ""}
-                        </option>
-                      ))}
+                      <option value="">
+                        {modalFilteredPatients.length > 0
+                          ? "Sélectionner un patient avec solde impayé..."
+                          : "Aucun patient avec solde impayé"}
+                      </option>
+                      {modalFilteredPatients.map((pt) => {
+                        const debt = Number(pt.detteRestante) || 0;
+                        return (
+                          <option key={pt.id} value={pt.id}>
+                            {pt.nom} {pt.telephone ? `(${pt.telephone})` : ""} — Dette : {debt.toLocaleString("fr-FR")} DZD
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 </div>
               )}
 
-              {/* Treatment Selector */}
-              {!editingVersement && selectedPatientId && (
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
-                    Associer à un traitement *
-                  </label>
-                  {patientTreatments.length === 0 ? (
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
-                      <span>Ce patient n'a aucun traitement en cours avec un solde restant à payer.</span>
-                    </div>
-                  ) : (
-                    <select
-                      value={selectedTraitementId}
-                      onChange={(e) => {
-                        setSelectedTraitementId(e.target.value);
-                        setVersementFormError("");
-                      }}
-                      required
-                      className="w-full h-11 px-3 rounded-xl border border-[var(--color-200)] dark:border-border bg-white dark:bg-card text-foreground focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] text-sm outline-none transition-all"
-                    >
-                      {patientTreatments.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.description} {t.dent ? `(Dent ${t.dent})` : ""} — Reste : {(t.resteAPayer || 0).toLocaleString("fr-FR")} DZD
-                        </option>
-                      ))}
-                    </select>
-                  )}
+              {/* Patient Items Loading Indicator */}
+              {!editingVersement && selectedPatientId && loadingPatientItems && (
+                <div className="p-4 bg-slate-50 dark:bg-muted/40 border border-slate-200 dark:border-border rounded-xl flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--color-600)]" />
+                  <span>Chargement des soins et consultations du patient...</span>
                 </div>
               )}
 
-              {/* Reste à payer sur ce soin */}
-              {selectedTraitement && (
-                <div className="p-3 bg-[var(--color-50)] dark:bg-muted/40 border border-[var(--color-200)] dark:border-border rounded-xl flex items-center justify-between text-xs">
-                  <span className="text-[var(--color-700)] dark:text-[var(--color-300)] font-medium">
-                    Reste à payer sur ce soin :
-                  </span>
-                  <span className="font-bold text-[var(--color-900)] dark:text-foreground text-sm">
-                    {(selectedTraitement.resteAPayer || 0).toLocaleString("fr-FR")} DZD
-                  </span>
+              {/* Patient Has No Outstanding Debt Banner */}
+              {!editingVersement && selectedPatientId && !loadingPatientItems && patientTreatments.length === 0 && patientConsultations.length === 0 && (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2.5">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  <div>
+                    <p className="font-semibold">Compte entièrement soldé</p>
+                    <p className="text-emerald-700">Ce patient n'a aucun soin ni consultation en attente de paiement.</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Selector Soin vs Consultation */}
+              {!editingVersement && selectedPatientId && !loadingPatientItems && (patientTreatments.length > 0 || patientConsultations.length > 0) && (
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
+                    Type de versement *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2 mb-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVersementTargetType("traitement");
+                        setVersementFormError("");
+                        if (patientTreatments.length > 0) {
+                          setSelectedTraitementId(String(patientTreatments[0].id));
+                          setVersementMontant(String(patientTreatments[0].resteAPayer || ""));
+                        }
+                      }}
+                      className={`flex items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition-all ${
+                        versementTargetType === "traitement"
+                          ? "border-[var(--color-600)] bg-[var(--color-50)] text-[var(--color-800)] shadow-2xs"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Activity size={14} />
+                      Soin dentaire
+                      {patientTreatments.length > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800">
+                          {patientTreatments.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVersementTargetType("consultation");
+                        setVersementFormError("");
+                        if (patientConsultations.length > 0) {
+                          setSelectedConsultationId(String(patientConsultations[0].id));
+                          setVersementMontant(String(patientConsultations[0].resteAPayer || ""));
+                        }
+                      }}
+                      className={`flex items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition-all ${
+                        versementTargetType === "consultation"
+                          ? "border-indigo-600 bg-indigo-50 text-indigo-900 shadow-2xs"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <Stethoscope size={14} />
+                      Consultation
+                      {patientConsultations.length > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-100 text-amber-800">
+                          {patientConsultations.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {versementTargetType === "traitement" ? (
+                    <div>
+                      <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
+                        Associer à un traitement *
+                      </label>
+                      {patientTreatments.length === 0 ? (
+                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+                          <span>Ce patient n'a aucun traitement en cours avec un solde restant à payer.</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={selectedTraitementId}
+                          onChange={(e) => {
+                            const newId = e.target.value;
+                            setSelectedTraitementId(newId);
+                            setVersementFormError("");
+                            const tr = patientTreatments.find((item) => item.id === Number(newId));
+                            if (tr) setVersementMontant(String(tr.resteAPayer || ""));
+                          }}
+                          required
+                          className="w-full h-11 px-3 rounded-xl border border-[var(--color-200)] dark:border-border bg-white dark:bg-card text-foreground focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] text-sm outline-none transition-all"
+                        >
+                          <option value="">Sélectionner un traitement...</option>
+                          {patientTreatments.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.description} {t.dent ? `(Dent ${t.dent})` : ""} — Reste : {(t.resteAPayer || 0).toLocaleString("fr-FR")} DZD
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-semibold text-indigo-700 uppercase tracking-wider mb-1.5">
+                        Associer à une consultation médicale *
+                      </label>
+                      {patientConsultations.length === 0 ? (
+                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-600" />
+                          <span>Toutes les consultations de ce patient sont intégralement réglées.</span>
+                        </div>
+                      ) : (
+                        <select
+                          value={selectedConsultationId}
+                          onChange={(e) => {
+                            const newId = e.target.value;
+                            setSelectedConsultationId(newId);
+                            setVersementFormError("");
+                            const c = patientConsultations.find((item) => item.id === Number(newId));
+                            if (c) setVersementMontant(String(c.resteAPayer || ""));
+                          }}
+                          required
+                          className="w-full h-11 px-3 rounded-xl border border-indigo-200 dark:border-border bg-white dark:bg-card text-foreground focus:ring-2 focus:ring-indigo-400 text-sm outline-none transition-all"
+                        >
+                          <option value="">Sélectionner une consultation...</option>
+                          {patientConsultations.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              Séance du {new Date(c.createdAt).toLocaleDateString("fr-FR")} ({c.motifDeConsultation || "Générale"}) — Reste : {(c.resteAPayer || 0).toLocaleString("fr-FR")} DZD
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* Montant du versement */}
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
-                  Montant du versement (DZD) *
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider">
+                    Montant du versement (DZD) *
+                  </label>
+                  {versementTargetType === "traitement" && selectedTraitement && (selectedTraitement.resteAPayer || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVersementMontant(String(selectedTraitement.resteAPayer))}
+                      className="text-[11px] font-bold text-[var(--color-600)] hover:text-[var(--color-800)] hover:underline"
+                    >
+                      Payer la totalité ({(selectedTraitement.resteAPayer || 0).toLocaleString("fr-FR")} DZD)
+                    </button>
+                  )}
+                  {versementTargetType === "consultation" && selectedConsultation && (selectedConsultation.resteAPayer || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVersementMontant(String(selectedConsultation.resteAPayer))}
+                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:underline"
+                    >
+                      Payer la totalité ({(selectedConsultation.resteAPayer || 0).toLocaleString("fr-FR")} DZD)
+                    </button>
+                  )}
+                </div>
                 <Input
                   type="number"
                   step="0.01"
                   required
-                  max={selectedTraitement ? selectedTraitement.resteAPayer : undefined}
+                  max={maxAllowedAmount}
                   value={versementMontant}
                   onChange={(e) => {
                     setVersementMontant(e.target.value);
@@ -2050,40 +2296,42 @@ export default function FinanceDashboardPage() {
                   placeholder="Ex: 5000"
                   className="h-11 rounded-xl text-base font-semibold border-[var(--color-200)] dark:border-border focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] bg-white dark:bg-card text-foreground"
                 />
-                {selectedTraitement && parseFloat(versementMontant) > (selectedTraitement.resteAPayer || 0) && (
+                {maxAllowedAmount !== undefined && parseFloat(versementMontant) > maxAllowedAmount + 0.001 && (
                   <p className="text-[11px] text-red-600 font-medium mt-1">
-                    ⚠️ Le versement dépasse le solde restant ({(selectedTraitement.resteAPayer || 0).toLocaleString("fr-FR")} DZD).
+                    ⚠️ Le versement dépasse le solde restant autorisé ({maxAllowedAmount.toLocaleString("fr-FR")} DZD).
                   </p>
                 )}
               </div>
 
-              {/* Grid Date & Note */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
-                    Date
-                  </label>
-                  <Input
-                    type="date"
-                    value={versementDate}
-                    onChange={(e) => setVersementDate(e.target.value)}
-                    className="h-11 rounded-xl border-[var(--color-200)] dark:border-border focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] bg-white dark:bg-card text-foreground text-sm"
-                  />
-                </div>
+              {/* Date & Note : Affiché uniquement lors de la modification (Edit) */}
+              {editingVersement && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
+                      Date
+                    </label>
+                    <Input
+                      type="date"
+                      value={versementDate}
+                      onChange={(e) => setVersementDate(e.target.value)}
+                      className="h-11 rounded-xl border-[var(--color-200)] dark:border-border focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] bg-white dark:bg-card text-foreground text-sm"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
-                    Note / Référence
-                  </label>
-                  <Input
-                    type="text"
-                    value={versementNote}
-                    onChange={(e) => setVersementNote(e.target.value)}
-                    placeholder="Ex: Espèces, Virement..."
-                    className="h-11 rounded-xl border-[var(--color-200)] dark:border-border focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] bg-white dark:bg-card text-foreground text-sm"
-                  />
+                  <div>
+                    <label className="block text-xs font-semibold text-[var(--color-700)] dark:text-[var(--color-300)] uppercase tracking-wider mb-1.5">
+                      Note / Référence
+                    </label>
+                    <Input
+                      type="text"
+                      value={versementNote}
+                      onChange={(e) => setVersementNote(e.target.value)}
+                      placeholder="Ex: Espèces, Virement..."
+                      className="h-11 rounded-xl border-[var(--color-200)] dark:border-border focus:ring-2 focus:ring-[var(--color-400)] focus:border-[var(--color-500)] bg-white dark:bg-card text-foreground text-sm"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Footer */}
               <DialogFooter className="mt-6 flex justify-end gap-3">
@@ -2099,10 +2347,15 @@ export default function FinanceDashboardPage() {
                   type="submit"
                   disabled={
                     versementSubmitting ||
+                    loadingPatientItems ||
                     !versementMontant ||
                     parseFloat(versementMontant) <= 0 ||
-                    (!editingVersement && (!selectedPatientId || !selectedTraitementId || patientTreatments.length === 0)) ||
-                    (selectedTraitement && parseFloat(versementMontant) > (selectedTraitement.resteAPayer || 0) + 0.001)
+                    (!editingVersement && (
+                      !selectedPatientId ||
+                      (versementTargetType === "traitement" && (!selectedTraitementId || patientTreatments.length === 0)) ||
+                      (versementTargetType === "consultation" && (!selectedConsultationId || patientConsultations.length === 0))
+                    )) ||
+                    (maxAllowedAmount !== undefined && parseFloat(versementMontant) > maxAllowedAmount + 0.001)
                   }
                   className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white font-medium rounded-xl shadow-md flex items-center gap-2"
                 >
@@ -2119,6 +2372,53 @@ export default function FinanceDashboardPage() {
                 </Button>
               </DialogFooter>
             </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* ======================================================== */}
+        {/* MODAL SUPPRESSION VERSEMENT (SHADCN SANS SWEETALERT)     */}
+        {/* ======================================================== */}
+        <Dialog
+          open={Boolean(deleteVersementTargetId)}
+          onOpenChange={(open) => !open && setDeleteVersementTargetId(null)}
+        >
+          <DialogContent className="sm:max-w-md rounded-2xl p-6 bg-white border border-[var(--color-100)] shadow-xl">
+            <DialogHeader>
+              <DialogTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-rose-600" />
+                Supprimer ce versement ?
+              </DialogTitle>
+              <DialogDescription className="text-sm text-slate-600 mt-2">
+                Cette action recalculera la dette du patient et la trésorerie du cabinet. Le montant sera déduit des paiements enregistrés.
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogFooter className="mt-5 flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeleteVersementTargetId(null)}
+                disabled={deletingVersement}
+                className="rounded-xl border-slate-300"
+              >
+                Annuler
+              </Button>
+              <Button
+                type="button"
+                onClick={confirmDeleteVersement}
+                disabled={deletingVersement}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5"
+              >
+                {deletingVersement ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Suppression...
+                  </>
+                ) : (
+                  "Confirmer la suppression"
+                )}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Receipt,
   Plus,
@@ -10,25 +10,18 @@ import {
   RefreshCw,
   Edit2,
   Trash2,
-  DollarSign,
-  TrendingDown,
   AlertCircle,
+  TrendingDown,
+  DollarSign,
   FileText,
-  X,
-  CheckCircle2,
+  CreditCard,
+  ChevronDown,
+  Check,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -37,7 +30,15 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import Swal from "sweetalert2";
-import { motion, AnimatePresence } from "framer-motion";
+
+const PERIODS = [
+  { id: "today", label: "Aujourd'hui" },
+  { id: "month", label: "Ce mois" },
+  { id: "prev_month", label: "Mois précédent" },
+  { id: "year", label: "Cette année" },
+  { id: "all", label: "Toutes les dates" },
+  { id: "custom", label: "Période personnalisée" },
+];
 
 export default function DepensesPage() {
   const [depenses, setDepenses] = useState([]);
@@ -46,11 +47,11 @@ export default function DepensesPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [period, setPeriod] = useState("month"); // 'today', 'month', 'prev_month', 'year', 'all', 'custom'
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
 
   // Custom date range filter
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const [showCustomDates, setShowCustomDates] = useState(false);
 
   // Modal State (Add / Edit)
   const [modalOpen, setModalOpen] = useState(false);
@@ -60,6 +61,9 @@ export default function DepensesPage() {
   const [formDate, setFormDate] = useState("");
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+
+  const currentPeriodLabel =
+    PERIODS.find((p) => p.id === period)?.label || "Période";
 
   // Fetch expenses from API
   const fetchDepenses = async () => {
@@ -99,12 +103,18 @@ export default function DepensesPage() {
 
   useEffect(() => {
     fetchDepenses();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, customStart, customEnd]);
 
-  // Debounced or live search
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     fetchDepenses();
+  };
+
+  const handleSelectPeriod = (id) => {
+    setPeriod(id);
+    // "Période personnalisée" garde le menu ouvert pour choisir les dates
+    if (id !== "custom") setPeriodMenuOpen(false);
   };
 
   // Open Modal for Create
@@ -185,7 +195,6 @@ export default function DepensesPage() {
         showConfirmButton: false,
       });
 
-      // Refresh list immediately
       fetchDepenses();
     } catch (err) {
       console.error(err);
@@ -228,7 +237,6 @@ export default function DepensesPage() {
         showConfirmButton: false,
       });
 
-      // Refresh list immediately
       fetchDepenses();
     } catch (err) {
       console.error(err);
@@ -252,30 +260,123 @@ export default function DepensesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[var(--color-50)] via-white to-slate-50 p-4 md:p-8">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="h-screen overflow-hidden flex flex-col bg-gradient-to-br from-[var(--color-50)] via-white to-slate-50 p-4 md:p-8">
+      <div className="max-w-7xl w-full mx-auto flex flex-col flex-1 min-h-0 gap-4">
         {/* ======================================================== */}
-        {/* HEADER */}
+        {/* HEADER (avec filtre de période)                          */}
         {/* ======================================================== */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-2xl bg-gradient-to-tr from-rose-600 to-rose-500 text-white shadow-md">
-                <Receipt className="w-6 h-6" />
-              </div>
-              <div>
-                <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
-                  Gestion des Dépenses
-                </h1>
-                <p className="text-xs md:text-sm text-slate-500 font-medium">
-                  Enregistrement et suivi des charges et dépenses du cabinet
-                </p>
-              </div>
+        <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[var(--color-600)] text-white shadow-md">
+              <CreditCard className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
+                Gestion des Dépenses
+              </h1>
+              <p className="text-xs md:text-sm text-slate-500 font-medium">
+                Enregistrement et suivi des charges et dépenses du cabinet
+              </p>
             </div>
           </div>
 
-          {/* Quick Actions */}
           <div className="flex items-center gap-2">
+            {/* Search */}
+            <form onSubmit={handleSearchSubmit} className="relative w-56">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                placeholder="Rechercher..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 pr-3 h-9 rounded-xl border-slate-200 bg-white text-xs focus:ring-1 focus:ring-[var(--color-500)]"
+              />
+            </form>
+
+            {/* Period filter button + menu */}
+            <div className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPeriodMenuOpen((v) => !v)}
+                className={`rounded-xl text-sm font-semibold flex items-center gap-2 border-slate-200 ${
+                  periodMenuOpen
+                    ? "bg-[var(--color-50)] text-[var(--color-700)] border-[var(--color-300)]"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Filter className="w-4 h-4" />
+                <span>{currentPeriodLabel}</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${
+                    periodMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </Button>
+
+              {periodMenuOpen && (
+                <>
+                  {/* click outside to close */}
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setPeriodMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-64 z-30 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5">
+                    {PERIODS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectPeriod(p.id)}
+                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+                          period === p.id
+                            ? "bg-[var(--color-50)] text-[var(--color-700)] font-bold"
+                            : "text-slate-700 hover:bg-slate-50 font-medium"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {p.id === "custom" && (
+                            <Calendar className="w-3.5 h-3.5" />
+                          )}
+                          {p.label}
+                        </span>
+                        {period === p.id && <Check className="w-4 h-4" />}
+                      </button>
+                    ))}
+
+                    {period === "custom" && (
+                      <div className="mt-1.5 pt-2.5 px-2 pb-1.5 border-t border-slate-100 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 font-medium">Du</span>
+                          <Input
+                            type="date"
+                            value={customStart}
+                            onChange={(e) => setCustomStart(e.target.value)}
+                            className="w-40 text-xs py-1 h-8 rounded-lg border-slate-200"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500 font-medium">Au</span>
+                          <Input
+                            type="date"
+                            value={customEnd}
+                            onChange={(e) => setCustomEnd(e.target.value)}
+                            className="w-40 text-xs py-1 h-8 rounded-lg border-slate-200"
+                          />
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => setPeriodMenuOpen(false)}
+                          className="w-full h-8 rounded-lg text-xs bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white"
+                        >
+                          Appliquer
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
             <Button
               onClick={handleOpenAdd}
               className="rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow-sm flex items-center gap-2 text-sm font-semibold"
@@ -297,263 +398,127 @@ export default function DepensesPage() {
         </div>
 
         {/* ======================================================== */}
-        {/* SUMMARY CARDS */}
+        {/* SUMMARY CARDS                                            */}
         {/* ======================================================== */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <Card className="rounded-2xl border-slate-200/90 shadow-sm bg-white overflow-hidden p-5">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-rose-700">
+        <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Total des dépenses */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+              <TrendingDown className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 leading-none">
                 Total des Dépenses
-              </span>
-              <div className="p-2 rounded-xl bg-rose-100 text-rose-700">
-                <TrendingDown className="w-4 h-4" />
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-rose-700 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-24 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${Number(totalMontant || 0).toLocaleString("fr-FR")} DA`
+                )}
               </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {currentPeriodLabel}
+              </p>
             </div>
-            <div className="text-2xl font-extrabold text-rose-700">
-              {loading ? (
-                <div className="h-8 w-28 bg-slate-100 animate-pulse rounded" />
-              ) : (
-                `${Number(totalMontant || 0).toLocaleString("fr-FR")} DA`
-              )}
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {period === "today" && "Dépenses d'aujourd'hui"}
-              {period === "month" && "Dépenses de ce mois en cours"}
-              {period === "prev_month" && "Dépenses du mois précédent"}
-              {period === "year" && "Dépenses de l'année courante"}
-              {period === "all" && "Total cumulé toutes dates confondues"}
-              {period === "custom" && "Total de la période personnalisée"}
-            </p>
           </Card>
 
-          <Card className="rounded-2xl border-slate-200/90 shadow-sm bg-white overflow-hidden p-5">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          {/* Nombre d'opérations */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Nombre d'Opérations
-              </span>
-              <div className="p-2 rounded-xl bg-blue-100 text-blue-700">
-                <FileText className="w-4 h-4" />
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-14 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${count} opération${count > 1 ? "s" : ""}`
+                )}
               </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Charges comptabilisées
+              </p>
             </div>
-            <div className="text-2xl font-extrabold text-slate-800">
-              {loading ? (
-                <div className="h-8 w-16 bg-slate-100 animate-pulse rounded" />
-              ) : (
-                `${count} opération${count > 1 ? "s" : ""}`
-              )}
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Charges comptabilisées sur la période
-            </p>
           </Card>
 
-          <Card className="rounded-2xl border-slate-200/90 shadow-sm bg-white overflow-hidden p-5 sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+          {/* Moyenne par dépense */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+              <DollarSign className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
                 Moyenne par Dépense
-              </span>
-              <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
-                <DollarSign className="w-4 h-4" />
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-emerald-700 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
+                ) : count > 0 ? (
+                  `${Math.round(totalMontant / count).toLocaleString("fr-FR")} DA`
+                ) : (
+                  "0 DA"
+                )}
               </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Montant moyen par charge
+              </p>
             </div>
-            <div className="text-2xl font-extrabold text-emerald-700">
-              {loading ? (
-                <div className="h-8 w-24 bg-slate-100 animate-pulse rounded" />
-              ) : count > 0 ? (
-                `${Math.round(totalMontant / count).toLocaleString("fr-FR")} DA`
-              ) : (
-                "0 DA"
-              )}
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              Montant moyen par charge enregistrée
-            </p>
           </Card>
         </div>
 
         {/* ======================================================== */}
-        {/* FILTERS & SEARCH */}
+        {/* EXPENSES TABLE (style tableau des visites)                */}
         {/* ======================================================== */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            {/* Period tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl text-xs font-semibold text-slate-600">
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("month");
-                  setShowCustomDates(false);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  period === "month"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                Ce mois
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("prev_month");
-                  setShowCustomDates(false);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  period === "prev_month"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                Mois précédent
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("today");
-                  setShowCustomDates(false);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  period === "today"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                Aujourd'hui
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("year");
-                  setShowCustomDates(false);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  period === "year"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                Cette année
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("all");
-                  setShowCustomDates(false);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  period === "all"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                Toutes les dates
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPeriod("custom");
-                  setShowCustomDates(true);
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${
-                  period === "custom"
-                    ? "bg-white text-slate-900 shadow-sm font-bold"
-                    : "hover:text-slate-900"
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                Période personnalisée
-              </button>
-            </div>
-
-            {/* Search input */}
-            <form onSubmit={handleSearchSubmit} className="relative min-w-[240px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <Input
-                type="text"
-                placeholder="Rechercher une description..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-3 rounded-xl border-slate-200 text-xs focus:ring-1 focus:ring-[var(--color-500)]"
-              />
-            </form>
-          </div>
-
-          {/* Custom Date Pickers Drawer */}
-          {showCustomDates && (
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Du :</span>
-                <Input
-                  type="date"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="w-auto text-xs py-1 h-8 rounded-lg border-slate-200"
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Au :</span>
-                <Input
-                  type="date"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="w-auto text-xs py-1 h-8 rounded-lg border-slate-200"
-                />
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={fetchDepenses}
-                className="h-8 rounded-lg text-xs"
-              >
-                Appliquer
-              </Button>
-            </div>
-          )}
-        </div>
-
-        {/* ======================================================== */}
-        {/* EXPENSES TABLE */}
-        {/* ======================================================== */}
-        <Card className="rounded-2xl border-slate-200 shadow-sm overflow-hidden bg-white">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader className="bg-slate-50/80">
-                <TableRow>
-                  <TableHead className="w-[140px] text-xs font-bold text-slate-600 uppercase">
+        <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-lg overflow-hidden border border-[var(--color-100)]">
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[var(--color-600)] text-white">
+                  <th className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[180px]">
                     Date
-                  </TableHead>
-                  <TableHead className="text-xs font-bold text-slate-600 uppercase">
+                  </th>
+                  <th className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider">
                     Description / Motif
-                  </TableHead>
-                  <TableHead className="text-right text-xs font-bold text-slate-600 uppercase w-[180px]">
+                  </th>
+                  <th className="bg-[var(--color-600)] text-right px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[200px]">
                     Montant (DA)
-                  </TableHead>
-                  <TableHead className="text-right text-xs font-bold text-slate-600 uppercase w-[120px]">
+                  </th>
+                  <th className="bg-[var(--color-600)] text-right px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[140px]">
                     Actions
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
                 {loading ? (
                   Array.from({ length: 5 }).map((_, i) => (
-                    <TableRow key={i}>
-                      <TableCell><div className="h-4 bg-slate-100 animate-pulse rounded w-20" /></TableCell>
-                      <TableCell><div className="h-4 bg-slate-100 animate-pulse rounded w-48" /></TableCell>
-                      <TableCell className="text-right"><div className="h-4 bg-slate-100 animate-pulse rounded w-24 ml-auto" /></TableCell>
-                      <TableCell className="text-right"><div className="h-4 bg-slate-100 animate-pulse rounded w-16 ml-auto" /></TableCell>
-                    </TableRow>
+                    <tr key={`dep-skel-${i}`} className="animate-pulse">
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-28 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-56 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-6 w-28 bg-[var(--color-200)]/60 rounded-full ml-auto" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-16 bg-[var(--color-200)]/60 rounded ml-auto" />
+                      </td>
+                    </tr>
                   ))
                 ) : depenses.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="h-48 text-center py-10">
-                      <div className="flex flex-col items-center justify-center text-slate-400 space-y-3">
-                        <div className="p-3 bg-slate-50 rounded-full border border-slate-100">
-                          <Receipt className="w-8 h-8 text-slate-300" />
-                        </div>
-                        <div className="text-sm font-semibold text-slate-600">
+                  <tr>
+                    <td colSpan={4} className="px-6 py-12 text-center">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <Receipt className="w-10 h-10 text-gray-300" />
+                        <p className="text-sm font-semibold text-gray-700">
                           Aucune dépense trouvée
-                        </div>
-                        <p className="text-xs text-slate-400 max-w-xs">
+                        </p>
+                        <p className="text-xs text-gray-500 max-w-xs">
                           {searchQuery
                             ? "Aucun résultat ne correspond à votre recherche."
                             : "Aucune dépense n'a été enregistrée pour cette période."}
@@ -567,27 +532,34 @@ export default function DepensesPage() {
                           Ajouter une dépense
                         </Button>
                       </div>
-                    </TableCell>
-                  </TableRow>
+                    </td>
+                  </tr>
                 ) : (
-                  depenses.map((dep) => (
-                    <TableRow
+                  depenses.map((dep, index) => (
+                    <tr
                       key={dep.id}
-                      className="hover:bg-slate-50/70 transition-colors group"
+                      className={`transition-colors hover:bg-[var(--color-50)] ${
+                        index % 2 === 0 ? "bg-white" : "bg-gray-50"
+                      }`}
                     >
-                      <TableCell className="text-xs font-medium text-slate-600">
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                          <span>{formatDateDisplay(dep.date)}</span>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2 text-sm text-gray-700 font-medium">
+                          <Calendar
+                            size={16}
+                            className="text-[var(--color-500)] shrink-0"
+                          />
+                          {formatDateDisplay(dep.date)}
                         </div>
-                      </TableCell>
-                      <TableCell className="text-sm font-medium text-slate-800">
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-800">
                         {dep.description}
-                      </TableCell>
-                      <TableCell className="text-right font-bold text-rose-600 text-sm">
-                        {Number(dep.montant).toLocaleString("fr-FR")} DA
-                      </TableCell>
-                      <TableCell className="text-right">
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                          {Number(dep.montant).toLocaleString("fr-FR")} DA
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-1.5">
                           <Button
                             variant="ghost"
@@ -608,33 +580,18 @@ export default function DepensesPage() {
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
                         </div>
-                      </TableCell>
-                    </TableRow>
+                      </td>
+                    </tr>
                   ))
                 )}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
           </div>
-
-          {/* Table Footer with Total */}
-          {!loading && depenses.length > 0 && (
-            <div className="p-4 bg-slate-50/90 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 font-medium">
-              <div>
-                Affichage de <span className="font-bold text-slate-800">{depenses.length}</span> dépense(s)
-              </div>
-              <div className="flex items-center gap-2">
-                <span>Total de la sélection :</span>
-                <span className="text-sm font-extrabold text-rose-600 bg-rose-50 px-3 py-1 rounded-lg border border-rose-200">
-                  {Number(totalMontant).toLocaleString("fr-FR")} DA
-                </span>
-              </div>
-            </div>
-          )}
-        </Card>
+        </div>
       </div>
 
       {/* ======================================================== */}
-      {/* ADD / EDIT MODAL */}
+      {/* ADD / EDIT MODAL                                         */}
       {/* ======================================================== */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-md rounded-2xl p-6 bg-white shadow-xl">
@@ -747,4 +704,3 @@ export default function DepensesPage() {
     </div>
   );
 }
-

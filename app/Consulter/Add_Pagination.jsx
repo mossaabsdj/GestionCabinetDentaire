@@ -774,18 +774,20 @@ export default function PatientDashboard() {
 
       {/* Main Content */}
       <div className="flex-1 ml-65 p-6 px-0 pr-2 overflow-auto">
-        {/* Keyboard shortcut hint button */}
-        <motion.button
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-          onClick={() => setShowShortcuts(true)}
-          className="fixed bottom-6 right-6 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-full p-4 shadow-lg z-40"
-          title="Raccourcis clavier (Ctrl+/)"
-        >
-          <Keyboard size={24} />
-        </motion.button>
+        {/* Keyboard shortcut hint button (hidden in Nouvelle Consultation where floating Save button is displayed) */}
+        {selectedtab !== "+ Nouvelle Consultation" && (
+          <motion.button
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setShowShortcuts(true)}
+            className="fixed bottom-6 right-6 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-full p-4 shadow-lg z-40"
+            title="Raccourcis clavier (Ctrl+/)"
+          >
+            <Keyboard size={24} />
+          </motion.button>
+        )}
 
         {/* Header */}
         <motion.div

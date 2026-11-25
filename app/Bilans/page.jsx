@@ -1,26 +1,31 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
-import { Search, Plus, ClipboardList, Download, Upload } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import {
+  Search,
+  Plus,
+  ClipboardList,
+  Download,
+  Upload,
+  Calendar,
+  RefreshCw,
+  FileSpreadsheet,
+  FileJson,
+  ChevronDown,
+  X,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { TableSkeletonRows } from "@/components/ui/table-skeleton";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
   DialogTrigger,
   DialogClose,
@@ -36,8 +41,14 @@ import {
 } from "@/lib/import-export";
 
 function formatDate(d) {
-  if (!d) return "";
-  return new Date(d).toLocaleDateString("fr-FR");
+  if (!d) return "—";
+  const parsed = new Date(d);
+  if (isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
 }
 
 export default function BilansPage() {
@@ -45,6 +56,7 @@ export default function BilansPage() {
   const [query, setQuery] = useState("");
   const [newBilan, setNewBilan] = useState({ nom: "" });
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // === Centered Alert Modal State ===
@@ -66,7 +78,7 @@ export default function BilansPage() {
     setAlertOpen(true);
   };
 
-  // 🧩 Load bilans from API
+  // Load bilans from API
   async function fetchBilans() {
     setLoading(true);
     try {
@@ -84,16 +96,25 @@ export default function BilansPage() {
     fetchBilans();
   }, []);
 
-  // 🔍 Filter search
+  // Filter search
   const filteredBilans = useMemo(() => {
     return bilans.filter((b) =>
-      b.nom.toLowerCase().includes(query.toLowerCase()),
+      (b.nom || "").toLowerCase().includes(query.toLowerCase())
     );
   }, [bilans, query]);
 
   const totalCount = bilans.length;
 
-  // ➕ Add Bilan
+  const recentCount = useMemo(() => {
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    return bilans.filter((b) => {
+      if (!b.createdAt) return false;
+      const t = new Date(b.createdAt).getTime();
+      return !isNaN(t) && t >= thirtyDaysAgo;
+    }).length;
+  }, [bilans]);
+
+  // Add Bilan
   async function handleAddBilan(e) {
     e?.preventDefault?.();
     if (!newBilan.nom || !newBilan.nom.trim()) {
@@ -123,14 +144,14 @@ export default function BilansPage() {
       showAlert(
         "error",
         "Erreur d'ajout",
-        err.message || "Impossible d’ajouter le bilan.",
+        err.message || "Impossible d’ajouter le bilan."
       );
     } finally {
       setLoading(false);
     }
   }
 
-  // ❌ Delete Bilan
+  // Delete Bilan
   async function handleDelete(id) {
     try {
       const res = await fetch(`/api/bilans?id=${id}`, { method: "DELETE" });
@@ -142,20 +163,21 @@ export default function BilansPage() {
       showAlert(
         "success",
         "Supprimé !",
-        "Le bilan a été supprimé avec succès.",
+        "Le bilan a été supprimé avec succès."
       );
     } catch (err) {
       console.error("Erreur suppression:", err);
       showAlert(
         "error",
         "Erreur",
-        err.message || "Erreur lors de la suppression.",
+        err.message || "Erreur lors de la suppression."
       );
     }
   }
 
-  // 📤 Export Bilans
+  // Export Bilans
   const handleExportJSON = () => {
+    setExportMenuOpen(false);
     if (bilans.length === 0) {
       showAlert("warning", "Attention", "Aucun bilan à exporter.");
       return;
@@ -166,16 +188,17 @@ export default function BilansPage() {
     }));
     exportToJSON(
       cleanData,
-      `bilans_${new Date().toISOString().slice(0, 10)}.json`,
+      `bilans_${new Date().toISOString().slice(0, 10)}.json`
     );
     showAlert(
       "success",
       "Exportation réussie",
-      "Le fichier JSON a été téléchargé.",
+      "Le fichier JSON a été téléchargé."
     );
   };
 
   const handleExportExcel = () => {
+    setExportMenuOpen(false);
     if (bilans.length === 0) {
       showAlert("warning", "Attention", "Aucun bilan à exporter.");
       return;
@@ -189,16 +212,16 @@ export default function BilansPage() {
     exportToExcel(
       cleanData,
       `bilans_${new Date().toISOString().slice(0, 10)}.xlsx`,
-      "Bilans",
+      "Bilans"
     );
     showAlert(
       "success",
       "Exportation réussie",
-      "Le fichier Excel (.xlsx) a été téléchargé.",
+      "Le fichier Excel (.xlsx) a été téléchargé."
     );
   };
 
-  // 📥 Import Bilans
+  // Import Bilans
   const handleImport = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -219,7 +242,7 @@ export default function BilansPage() {
         showAlert(
           "error",
           "Format non supporté",
-          "Veuillez choisir un fichier .json, .xlsx, .xls ou .csv.",
+          "Veuillez choisir un fichier .json, .xlsx, .xls ou .csv."
         );
         return;
       }
@@ -228,7 +251,7 @@ export default function BilansPage() {
         showAlert(
           "warning",
           "Fichier vide",
-          "Aucun bilan trouvé dans le fichier.",
+          "Aucun bilan trouvé dans le fichier."
         );
         return;
       }
@@ -257,14 +280,14 @@ export default function BilansPage() {
           result.skippedCount
             ? ` (${result.skippedCount} doublon(s) ignoré(s))`
             : ""
-        }.`,
+        }.`
       );
     } catch (err) {
       console.error(err);
       showAlert(
         "error",
         "Échec de l'importation",
-        err.message || "Erreur lors de l'importation.",
+        err.message || "Erreur lors de l'importation."
       );
     } finally {
       setLoading(false);
@@ -273,7 +296,7 @@ export default function BilansPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[var(--color-50)] via-white to-[var(--color-100)] p-6">
+    <div className="h-screen overflow-hidden flex flex-col bg-gradient-to-br from-[var(--color-50)] via-white to-slate-50 p-4 md:p-8">
       {/* Centered Nice Alert Modal */}
       <AlertModal
         config={alertConfig}
@@ -281,194 +304,376 @@ export default function BilansPage() {
         setDialogOpen={setAlertOpen}
       />
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-[var(--color-100)] rounded-full shadow-md">
-            <ClipboardList className="w-6 h-6 text-[var(--color-700)]" />
-          </div>
-          <div>
-            <h2 className="text-2xl font-bold text-[var(--color-800)]">
-              Bilans
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Gestion des bilans médicaux, analyses, importation et exportation
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            onClick={handleExportJSON}
-            variant="outline"
-            className="flex items-center gap-2 bg-white hover:bg-gray-50 border-gray-300 text-gray-700 shadow-sm"
-          >
-            <Download className="w-4 h-4 text-blue-600" /> Export JSON
-          </Button>
-          <Button
-            onClick={handleExportExcel}
-            variant="outline"
-            className="flex items-center gap-2 bg-white hover:bg-gray-50 border-gray-300 text-gray-700 shadow-sm"
-          >
-            <Download className="w-4 h-4 text-emerald-600" /> Export Excel
-          </Button>
-          <div className="relative">
-            <Button
-              onClick={() => document.getElementById("import-bilans").click()}
-              variant="outline"
-              className="flex items-center gap-2 bg-white hover:bg-gray-50 border-gray-300 text-gray-700 shadow-sm"
-            >
-              <Upload className="w-4 h-4 text-purple-600" /> Importer
-            </Button>
-            <Input
-              id="import-bilans"
-              type="file"
-              accept=".json,.xlsx,.xls,.csv"
-              onChange={handleImport}
-              className="hidden"
-            />
+      <div className="max-w-7xl w-full mx-auto flex flex-col flex-1 min-h-0 gap-4">
+        {/* ======================================================== */}
+        {/* HEADER (avec recherche, import/export et bouton d'ajout) */}
+        {/* ======================================================== */}
+        <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[var(--color-600)] text-white shadow-md">
+              <ClipboardList className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
+                Gestion des Bilans
+              </h1>
+              <p className="text-xs md:text-sm text-slate-500 font-medium">
+                Catalogue des bilans médicaux et analyses, importation et exportation
+              </p>
+            </div>
           </div>
 
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button className="flex items-center gap-2 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow">
-                <Plus className="w-4 h-4" />
-                Ajouter un bilan
-              </Button>
-            </DialogTrigger>
-
-            <DialogContent className="sm:max-w-md bg-white border border-[var(--color-200)] shadow-xl rounded-2xl">
-              <DialogHeader>
-                <DialogTitle className="text-[var(--color-700)] font-semibold flex items-center gap-2 text-xl">
-                  <ClipboardList className="w-6 h-6" />
-                  Nouveau Bilan
-                </DialogTitle>
-              </DialogHeader>
-
-              <form onSubmit={handleAddBilan} className="space-y-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="nom" className="font-semibold text-gray-700">
-                    Nom du bilan *
-                  </Label>
-                  <Input
-                    id="nom"
-                    placeholder="Ex: Numération Formule Sanguine (NFS)"
-                    value={newBilan.nom}
-                    onChange={(e) => setNewBilan({ nom: e.target.value })}
-                    className="focus:ring-[var(--color-500)]"
-                    autoFocus
-                  />
-                </div>
-
-                <DialogFooter className="flex justify-end gap-2 pt-2">
-                  <DialogClose asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="border-gray-300 text-gray-700"
-                    >
-                      Annuler
-                    </Button>
-                  </DialogClose>
-                  <Button
-                    type="submit"
-                    disabled={loading || !newBilan.nom.trim()}
-                    className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white font-semibold"
-                  >
-                    {loading ? "Ajout..." : "Confirmer"}
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </div>
-
-      {/* Search */}
-      <Card className="mb-6 border-[var(--color-200)] shadow-sm">
-        <CardContent className="pt-6">
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <Label className="font-semibold text-gray-700">Rechercher</Label>
-            <div className="relative flex-1 w-full sm:w-auto">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search */}
+            <div className="relative w-56">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <Input
-                placeholder="Nom du bilan..."
+                type="text"
+                placeholder="Rechercher un bilan..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-9 w-full sm:w-80 focus:ring-[var(--color-500)]"
+                className="pl-9 pr-8 h-9 rounded-xl border-slate-200 bg-white text-xs focus:ring-1 focus:ring-[var(--color-500)]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Export Dropdown */}
+            <div className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setExportMenuOpen((v) => !v)}
+                className={`h-9 rounded-xl text-xs font-semibold flex items-center gap-2 border-slate-200 ${
+                  exportMenuOpen
+                    ? "bg-[var(--color-50)] text-[var(--color-700)] border-[var(--color-300)]"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Exporter</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    exportMenuOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </Button>
+
+              {exportMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setExportMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-52 z-30 bg-white rounded-xl border border-slate-200 shadow-lg p-1.5">
+                    <button
+                      type="button"
+                      onClick={handleExportExcel}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      <span>Export Excel (.xlsx)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportJSON}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <FileJson className="w-4 h-4 text-blue-600" />
+                      <span>Export JSON (.json)</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Import Button */}
+            <div className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => document.getElementById("import-bilans").click()}
+                className="h-9 rounded-xl text-xs font-semibold flex items-center gap-1.5 border-slate-200 text-slate-700 hover:bg-slate-50"
+              >
+                <Upload className="w-3.5 h-3.5 text-[var(--color-600)]" />
+                <span>Importer</span>
+              </Button>
+              <Input
+                id="import-bilans"
+                type="file"
+                accept=".json,.xlsx,.xls,.csv"
+                onChange={handleImport}
+                className="hidden"
               />
             </div>
 
-            <div className="ml-auto px-4 py-2 text-[var(--color-700)] bg-[var(--color-50)] border border-[var(--color-200)] rounded-xl shadow-sm font-semibold text-sm">
-              Total : {totalCount}
-            </div>
+            {/* Add Modal Trigger & Dialog */}
+            <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+              <DialogTrigger asChild>
+                <Button className="h-9 rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow-sm flex items-center gap-2 text-sm font-semibold">
+                  <Plus className="w-4 h-4" />
+                  Nouveau bilan
+                </Button>
+              </DialogTrigger>
+
+              <DialogContent className="sm:max-w-md rounded-2xl p-6 bg-white shadow-xl">
+                <DialogHeader>
+                  <div className="flex items-center gap-2.5 mb-1">
+                    <div className="p-2 rounded-xl bg-[var(--color-100)] text-[var(--color-700)]">
+                      <ClipboardList className="w-5 h-5" />
+                    </div>
+                    <DialogTitle className="text-lg font-bold text-slate-800">
+                      Nouveau bilan
+                    </DialogTitle>
+                  </div>
+                  <DialogDescription className="text-xs text-slate-500">
+                    Saisissez l&apos;intitulé du bilan ou de l&apos;analyse médicale à ajouter au catalogue.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={handleAddBilan} className="space-y-4 pt-2">
+                  <div className="space-y-1.5">
+                    <Label
+                      htmlFor="nom"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      Nom du bilan <span className="text-red-500">*</span>
+                    </Label>
+                    <Input
+                      id="nom"
+                      required
+                      placeholder="Ex: Numération Formule Sanguine (NFS)"
+                      value={newBilan.nom}
+                      onChange={(e) => setNewBilan({ nom: e.target.value })}
+                      className="rounded-xl border-slate-200 text-sm focus:ring-1 focus:ring-[var(--color-500)]"
+                      autoFocus
+                    />
+                  </div>
+
+                  <DialogFooter className="pt-2 gap-2 sm:gap-0">
+                    <DialogClose asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={loading}
+                        className="rounded-xl text-xs border-slate-200"
+                      >
+                        Annuler
+                      </Button>
+                    </DialogClose>
+                    <Button
+                      type="submit"
+                      disabled={loading || !newBilan.nom.trim()}
+                      className="rounded-xl text-xs bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow font-semibold"
+                    >
+                      {loading ? (
+                        <>
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                          Enregistrement...
+                        </>
+                      ) : (
+                        "Ajouter le bilan"
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+
+            {/* Refresh Button */}
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchBilans}
+              disabled={loading}
+              className="h-9 w-9 rounded-xl border-slate-200 hover:bg-slate-50 text-slate-600"
+              title="Rafraîchir"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Table */}
-      <Card className="border-[var(--color-200)] shadow-md">
-        <CardContent className="p-0">
-          <div className="rounded-lg border border-[var(--color-100)] max-h-[600px] overflow-y-auto">
-            <Table className="w-full border-collapse">
-              <TableHeader className="sticky top-0 bg-gradient-to-r from-[var(--color-50)] to-[var(--color-100)] z-10">
-                <TableRow>
-                  <TableHead className="px-6 py-3 font-bold text-[var(--color-800)] border-b border-[var(--color-200)]">
-                    Nom du Bilan
-                  </TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-[var(--color-800)] border-b border-[var(--color-200)]">
-                    Date de création
-                  </TableHead>
-                  <TableHead className="px-6 py-3 font-bold text-[var(--color-800)] border-b border-[var(--color-200)] text-center">
-                    Actions
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-
-              <TableBody>
+        {/* ======================================================== */}
+        {/* SUMMARY CARDS (identique à DepensesPage)                 */}
+        {/* ======================================================== */}
+        <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Total Bilans */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+              <ClipboardList className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 leading-none">
+                Total des Bilans
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
                 {loading ? (
-                  <TableSkeletonRows
-                    columns={3}
-                    rows={5}
-                    widths={["w-3/4", "w-1/3", "w-16"]}
-                  />
-                ) : filteredBilans.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={3}
-                      className="text-center py-8 text-gray-500"
-                    >
-                      Aucun bilan trouvé.
-                    </TableCell>
-                  </TableRow>
+                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
                 ) : (
-                  filteredBilans.map((b) => (
-                    <TableRow
+                  `${totalCount} bilan${totalCount > 1 ? "s" : ""}`
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Référentiel enregistré
+              </p>
+            </div>
+          </Card>
+
+          {/* Résultats Filtrés */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
+                Affichés
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-emerald-700 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${filteredBilans.length} résultat${
+                    filteredBilans.length > 1 ? "s" : ""
+                  }`
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {query.trim() ? `Filtre : "${query}"` : "Liste complète"}
+              </p>
+            </div>
+          </Card>
+
+          {/* Ajouts Récents */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 leading-none">
+                Ajouts Récents (30j)
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${recentCount} bilan${recentCount > 1 ? "s" : ""}`
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Ajoutés ce dernier mois
+              </p>
+            </div>
+          </Card>
+        </div>
+
+        {/* ======================================================== */}
+        {/* BILANS TABLE (style tableau des dépenses)                */}
+        {/* ======================================================== */}
+        <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-lg overflow-hidden border border-[var(--color-100)]">
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[var(--color-600)] text-white">
+                  <th className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider">
+                    Nom du bilan
+                  </th>
+                  <th className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[220px]">
+                    Date de création
+                  </th>
+                  <th className="bg-[var(--color-600)] text-right px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[140px]">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-gray-100">
+                {loading ? (
+                  Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`bil-skel-${i}`} className="animate-pulse">
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-56 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-28 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-16 bg-[var(--color-200)]/60 rounded ml-auto" />
+                      </td>
+                    </tr>
+                  ))
+                ) : filteredBilans.length === 0 ? (
+                  <tr>
+                    <td colSpan={3} className="px-6 py-12 text-center">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <ClipboardList className="w-10 h-10 text-gray-300" />
+                        <p className="text-sm font-semibold text-gray-700">
+                          Aucun bilan trouvé
+                        </p>
+                        <p className="text-xs text-gray-500 max-w-xs">
+                          {query.trim()
+                            ? "Aucun résultat ne correspond à votre recherche."
+                            : "Aucun bilan n'a encore été enregistré dans le catalogue."}
+                        </p>
+                        <Button
+                          size="sm"
+                          onClick={() => setIsAddOpen(true)}
+                          className="mt-2 text-xs rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white"
+                        >
+                          <Plus className="w-3.5 h-3.5 mr-1" />
+                          Ajouter un bilan
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredBilans.map((b, index) => (
+                    <tr
                       key={b.id}
-                      className="hover:bg-[var(--color-50)]/50 transition-colors"
+                      className={`transition-colors hover:bg-[var(--color-50)] ${
+                        index % 2 === 0 ? "bg-white" : "bg-gray-50"
+                      }`}
                     >
-                      <TableCell className="px-6 py-3.5 font-medium text-gray-900">
-                        {b.nom}
-                      </TableCell>
-                      <TableCell className="px-6 py-3.5 text-gray-600">
-                        {formatDate(b.createdAt)}
-                      </TableCell>
-                      <TableCell className="px-6 py-3.5 text-center">
-                        <DialogPage
-                          title="Supprimer le bilan"
-                          triggerText={"Supprimer"}
-                          description={`Êtes-vous sûr de vouloir supprimer "${b.nom}" ? Cette action est irréversible.`}
-                          onConfirm={() => handleDelete(b.id)}
-                        />
-                      </TableCell>
-                    </TableRow>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2.5 text-sm font-semibold text-gray-800">
+                          <ClipboardList className="w-4 h-4 text-[var(--color-500)] shrink-0" />
+                          <span>{b.nom}</span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2 text-sm text-gray-700 font-medium">
+                          <Calendar
+                            size={16}
+                            className="text-[var(--color-500)] shrink-0"
+                          />
+                          {formatDate(b.createdAt)}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-end">
+                          <DialogPage
+                            title="Supprimer le bilan"
+                            triggerText="Supprimer"
+                            description={`Êtes-vous sûr de vouloir supprimer "${b.nom}" ? Cette action est irréversible.`}
+                            onConfirm={() => handleDelete(b.id)}
+                          />
+                        </div>
+                      </td>
+                    </tr>
                   ))
                 )}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

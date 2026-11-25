@@ -16,6 +16,7 @@ import {
   Trash2,
   Activity,
   Pill,
+  Banknote ,
   FlaskConical,
   FileText,
   Edit3,
@@ -41,6 +42,17 @@ function isSameDate(itemDate, targetDateStr) {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}` === targetDateStr;
+}
+
+function formatDateDisplay(dateString) {
+  if (!dateString) return "-";
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return "-";
+  return d.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
 }
 
 function splitName(fullname) {
@@ -1063,6 +1075,121 @@ export default function PatientVisits({
                     </div>
                   </div>
                 )}
+
+                {/* 🩺 RÈGLEMENT DE LA CONSULTATION (QUAND AUCUN SOIN DENTAIRE LIÉ) */}
+                {(!selectedVisit?.consultationsTraitement ||
+                  selectedVisit.consultationsTraitement.length === 0) &&
+                  ((Number(selectedVisit?.prix) || 0) > 0 ||
+                    (selectedVisit?.paiements &&
+                      selectedVisit.paiements.length > 0)) && (
+                    <div
+                      id="section-consultation-finance"
+                      className="mt-5 scroll-mt-4"
+                    >
+                      <h3 className="text-[var(--color-700)] font-semibold text-sm sm:text-base flex items-center gap-2 mb-2">
+                        <Banknote size={18} /> Tarification & Règlement de la
+                        consultation
+                      </h3>
+                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+                              Prix de la consultation
+                            </span>
+                            <span className="text-lg font-bold text-slate-900 mt-1 block">
+                              {(
+                                Number(selectedVisit.prix) || 0
+                              ).toLocaleString("fr-FR")}{" "}
+                              DZD
+                            </span>
+                          </div>
+
+                          {(() => {
+                            const paye = (
+                              selectedVisit.paiements || []
+                            ).reduce(
+                              (acc, p) => acc + (Number(p.montant) || 0),
+                              0
+                            );
+                            const reste = Math.max(
+                              0,
+                              (Number(selectedVisit.prix) || 0) - paye
+                            );
+                            return (
+                              <>
+                                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                                  <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider block">
+                                    Montant réglé
+                                  </span>
+                                  <span className="text-lg font-bold text-emerald-800 mt-1 block">
+                                    {paye.toLocaleString("fr-FR")} DZD
+                                  </span>
+                                </div>
+
+                                <div
+                                  className={`p-3 rounded-xl border ${
+                                    reste > 0
+                                      ? "bg-amber-50 border-amber-200"
+                                      : "bg-emerald-50 border-emerald-200"
+                                  }`}
+                                >
+                                  <span
+                                    className={`text-[11px] font-semibold uppercase tracking-wider block ${
+                                      reste > 0
+                                        ? "text-amber-700"
+                                        : "text-emerald-700"
+                                    }`}
+                                  >
+                                    Reste à payer
+                                  </span>
+                                  <span
+                                    className={`text-lg font-bold mt-1 block ${
+                                      reste > 0
+                                        ? "text-amber-800"
+                                        : "text-emerald-800"
+                                    }`}
+                                  >
+                                    {reste.toLocaleString("fr-FR")} DZD
+                                  </span>
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+
+                        {selectedVisit.paiements &&
+                          selectedVisit.paiements.length > 0 && (
+                            <div className="mt-3.5 pt-3 border-t border-slate-100">
+                              <span className="text-xs font-bold text-slate-700 mb-2 block">
+                                Versements enregistrés pour cette consultation :
+                              </span>
+                              <div className="space-y-1.5">
+                                {selectedVisit.paiements.map((p) => (
+                                  <div
+                                    key={p.id}
+                                    className="flex items-center justify-between text-xs py-1.5 px-3 bg-slate-50 border border-slate-100 rounded-lg"
+                                  >
+                                    <span className="font-medium text-slate-600">
+                                      {formatDateDisplay(p.date || p.createdAt)}
+                                    </span>
+                                    <span className="font-bold text-emerald-700">
+                                      +
+                                      {Number(p.montant).toLocaleString(
+                                        "fr-FR"
+                                      )}{" "}
+                                      DZD
+                                    </span>
+                                    <span className="text-slate-400 italic text-[11px]">
+                                      {p.note || "Règlement consultation"}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                      </div>
+                    </div>
+                  )}
 
                 {/* 🔬 BILAN RECIP (Analyses) */}
                 {selectedVisit?.bilanRecip?.items?.length > 0 && (

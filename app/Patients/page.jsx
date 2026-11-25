@@ -5,36 +5,33 @@ import {
   Search,
   Stethoscope,
   Plus,
-  Trash,
   ArrowUp,
   ArrowDown,
   Eye,
   RotateCcw,
+  CreditCard,
+  CheckCircle2,
+  Users,
+  Calendar,
+  RefreshCw,
+  Filter,
+  ChevronDown,
+  Check,
+  AlertCircle,
 } from "lucide-react";
 import AjouteModal from "@/app/component/NewPatient/page";
 import DialogPage from "@/app/component/DialogPage/page";
 import AlertModal from "@/app/component/success/page";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PatientModal from "../component/ViewPatient/page";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { TableSkeletonRows } from "@/components/ui/table-skeleton";
-import LoadingScreen from "../component/LoadingScreen/page";
-import { Label } from "@/components/ui/label";
 
 // ✅ Utility function to format all dates in French (dd/mm/yyyy)
 function formatDateFR(dateString) {
-  if (!dateString) return "-";
+  if (!dateString) return "—";
   const date = new Date(dateString);
-  if (isNaN(date.getTime())) return "-";
+  if (isNaN(date.getTime())) return "—";
   return date.toLocaleDateString("fr-FR", {
     day: "2-digit",
     month: "2-digit",
@@ -51,17 +48,31 @@ export default function PatientsPage() {
   const [dateTo, setDateTo] = useState("");
   const [dateDeNaissance, setdateDeNaissance] = useState("");
   const [filterDays, setFilterDays] = useState("none");
+  const [filterCreditOnly, setFilterCreditOnly] = useState(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+
   const [sortBy, setSortBy] = useState(null);
   const [sortOrder, setSortOrder] = useState("asc");
   const [selectedPatient, setselectedPatient] = useState();
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [newPatient, setNewPatient] = useState({
-    nom: "",
-    telephone: "",
-    adresse: "",
-    antecedents: "",
-    groupeSanguin: "",
-  });
+
+  // === Financial & Count Summary Metrics ===
+  const { totalCreditAmount, patientsWithDebtCount } = useMemo(() => {
+    const list = Array.isArray(patients) ? patients : [];
+    let totalCredit = 0;
+    let debtCount = 0;
+    list.forEach((p) => {
+      const debt = Number(p.detteRestante) || 0;
+      if (debt > 0) {
+        totalCredit += debt;
+        debtCount += 1;
+      }
+    });
+    return {
+      totalCreditAmount: totalCredit,
+      patientsWithDebtCount: debtCount,
+    };
+  }, [patients]);
 
   // === Alert Modal State ===
   const [alertOpen, setAlertOpen] = useState(false);
@@ -104,11 +115,19 @@ export default function PatientsPage() {
   // Check if any filter is currently applied
   const hasActiveFilters = Boolean(
     query.trim() ||
-    dateFrom ||
-    dateTo ||
-    dateDeNaissance ||
-    filterDays !== "none"
+      dateFrom ||
+      dateTo ||
+      dateDeNaissance ||
+      filterDays !== "none" ||
+      filterCreditOnly
   );
+
+  const activeFilterCount = [
+    Boolean(dateDeNaissance),
+    Boolean(dateFrom || dateTo),
+    filterDays !== "none",
+    filterCreditOnly,
+  ].filter(Boolean).length;
 
   const handleResetFilters = () => {
     setQuery("");
@@ -116,6 +135,7 @@ export default function PatientsPage() {
     setDateTo("");
     setdateDeNaissance("");
     setFilterDays("none");
+    setFilterCreditOnly(false);
   };
 
   // ===== Filter + Sort logic =====
@@ -187,10 +207,18 @@ export default function PatientsPage() {
         }
       }
 
+      // 6. Credit filter (only patients with remaining balance > 0)
+      if (filterCreditOnly) {
+        const debt = Number(p.detteRestante) || 0;
+        if (debt <= 0) {
+          return false;
+        }
+      }
+
       return true;
     });
 
-    // 6. Sorting
+    // 7. Sorting
     const sorted = [...filtered];
     if (sortBy === "nom") {
       sorted.sort((a, b) => {
@@ -212,6 +240,12 @@ export default function PatientsPage() {
         const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return sortOrder === "asc" ? timeA - timeB : timeB - timeA;
       });
+    } else if (sortBy === "credit" || sortBy === "detteRestante") {
+      sorted.sort((a, b) => {
+        const debtA = Number(a.detteRestante) || 0;
+        const debtB = Number(b.detteRestante) || 0;
+        return sortOrder === "asc" ? debtA - debtB : debtB - debtA;
+      });
     }
 
     return sorted;
@@ -222,6 +256,7 @@ export default function PatientsPage() {
     dateTo,
     dateDeNaissance,
     filterDays,
+    filterCreditOnly,
     sortBy,
     sortOrder,
   ]);
@@ -234,6 +269,20 @@ export default function PatientsPage() {
       setSortOrder("asc");
     }
   }
+
+  const sortIcon = (field) =>
+    sortBy === field ? (
+      sortOrder === "asc" ? (
+        <ArrowUp className="w-3.5 h-3.5 inline" />
+      ) : (
+        <ArrowDown className="w-3.5 h-3.5 inline" />
+      )
+    ) : null;
+
+  const filteredCreditAmount = filteredPatients.reduce(
+    (sum, p) => sum + (Number(p.detteRestante) || 0),
+    0
+  );
 
   // ===== Add new patient API =====
   async function handleAddPatient(data) {
@@ -259,13 +308,6 @@ export default function PatientsPage() {
       }
 
       setPatients((prev) => [resData, ...prev]);
-      setNewPatient({
-        nom: "",
-        telephone: "",
-        adresse: "",
-        antecedents: "",
-        groupeSanguin: "",
-      });
       setIsAddOpen(false);
       showAlert(
         "success",
@@ -304,15 +346,13 @@ export default function PatientsPage() {
     }
   }
 
-  if (loading) return <LoadingScreen />;
-
   const onclose = async () => {
     setviewpatient(false);
     await fetchPatients();
   };
 
   return (
-    <div className="overflow-y-hidden min-h-screen bg-gradient-to-br from-[var(--color-50)] via-white to-[var(--color-100)] p-6">
+    <div className="h-screen overflow-hidden flex flex-col bg-gradient-to-br from-[var(--color-50)] via-white to-slate-50 p-4 md:p-8">
       {/* Centered Alert Modal */}
       <AlertModal
         config={alertConfig}
@@ -332,245 +372,484 @@ export default function PatientsPage() {
         />
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-[var(--color-100)] rounded-full shadow-md">
-            <Stethoscope className="w-6 h-6 text-[var(--color-700)]" />
+      <div className="max-w-7xl w-full mx-auto flex flex-col flex-1 min-h-0 gap-4">
+        {/* ======================================================== */}
+        {/* HEADER (avec recherche, filtres et bouton d'ajout)       */}
+        {/* ======================================================== */}
+        <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-2xl bg-[var(--color-600)] text-white shadow-md">
+              <Stethoscope className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-extrabold text-slate-800 tracking-tight">
+                Gestion des Patients
+              </h1>
+              <p className="text-xs md:text-sm text-slate-500 font-medium">
+                Suivi des dossiers médicaux et des soldes patients du cabinet
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-2xl font-bold text-[var(--color-800)]">Patients</h2>
-            <p className="text-sm text-muted-foreground">
-              Gestion des dossiers patients
-            </p>
-          </div>
-        </div>
-        <Button
-          onClick={() => setIsAddOpen(true)}
-          className="flex items-center gap-2 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow"
-        >
-          <Plus className="w-4 h-4" /> Ajouter
-        </Button>
-      </div>
 
-      {/* Filters */}
-      <Card className="mb-6 border-[var(--color-200)] shadow-sm">
-        <CardContent>
-          <div className="flex flex-wrap items-end gap-6">
-            <div className="flex flex-col">
-              <Label className="mb-1">Rechercher</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <Input
-                  placeholder="Nom ou téléphone..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="pl-10 focus:ring-[var(--color-500)] w-56"
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search */}
+            <div className="relative w-56">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                type="text"
+                placeholder="Nom ou téléphone..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="pl-9 pr-3 h-9 rounded-xl border-slate-200 bg-white text-xs focus:ring-1 focus:ring-[var(--color-500)]"
+              />
+            </div>
+
+            {/* Quick Credit Filter Pill */}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setFilterCreditOnly(!filterCreditOnly)}
+              className={`h-9 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                filterCreditOnly
+                  ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600"
+                  : "border-slate-200 text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              <span>Impayés</span>
+              {patientsWithDebtCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
+                    filterCreditOnly
+                      ? "bg-white text-rose-700"
+                      : "bg-rose-100 text-rose-700"
+                  }`}
+                >
+                  {patientsWithDebtCount}
+                </span>
+              )}
+            </Button>
+
+            {/* Advanced Filters Dropdown Menu (matches DepensesPage filter popover) */}
+            <div className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setFilterMenuOpen((v) => !v)}
+                className={`h-9 rounded-xl text-xs font-semibold flex items-center gap-2 border-slate-200 ${
+                  filterMenuOpen || activeFilterCount > 0
+                    ? "bg-[var(--color-50)] text-[var(--color-700)] border-[var(--color-300)]"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <Filter className="w-3.5 h-3.5" />
+                <span>Filtres</span>
+                {activeFilterCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[11px] font-bold bg-[var(--color-600)] text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    filterMenuOpen ? "rotate-180" : ""
+                  }`}
                 />
-              </div>
-            </div>
+              </Button>
 
-            <div className="flex flex-col">
-              <Label className="mb-1">Date depuis</Label>
-              <Input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="w-40"
-              />
-            </div>
+              {filterMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-20"
+                    onClick={() => setFilterMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-2 w-72 z-30 bg-white rounded-xl border border-slate-200 shadow-lg p-3 space-y-3 text-xs">
+                    {/* Ancienneté */}
+                    <div className="space-y-1">
+                      <p className="font-semibold text-slate-700">Ancienneté</p>
+                      {[
+                        { id: "none", label: "Tous les patients" },
+                        { id: "new-30", label: "Nouveaux (-30 jours)" },
+                        { id: "old-30", label: "Anciens (+30 jours)" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setFilterDays(opt.id)}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors ${
+                            filterDays === opt.id
+                              ? "bg-[var(--color-50)] text-[var(--color-700)] font-bold"
+                              : "text-slate-600 hover:bg-slate-50 font-medium"
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {filterDays === opt.id && <Check className="w-3.5 h-3.5" />}
+                        </button>
+                      ))}
+                    </div>
 
-            <div className="flex flex-col">
-              <Label className="mb-1">Date jusqu'à</Label>
-              <Input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="w-40"
-              />
-            </div>
+                    {/* Date de naissance */}
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                      <label className="block font-semibold text-slate-700">
+                        Date de naissance
+                      </label>
+                      <Input
+                        type="date"
+                        value={dateDeNaissance}
+                        onChange={(e) => setdateDeNaissance(e.target.value)}
+                        className="w-full text-xs h-8 rounded-lg border-slate-200"
+                      />
+                    </div>
 
-            <div className="flex flex-col">
-              <Label className="mb-1">Date de naissance</Label>
-              <Input
-                type="date"
-                value={dateDeNaissance}
-                onChange={(e) => setdateDeNaissance(e.target.value)}
-                className="w-48"
-              />
-            </div>
+                    {/* Date de création */}
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                      <p className="font-semibold text-slate-700">Date d'inscription</p>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Du</span>
+                        <Input
+                          type="date"
+                          value={dateFrom}
+                          onChange={(e) => setDateFrom(e.target.value)}
+                          className="w-44 text-xs h-8 rounded-lg border-slate-200"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Au</span>
+                        <Input
+                          type="date"
+                          value={dateTo}
+                          onChange={(e) => setDateTo(e.target.value)}
+                          className="w-44 text-xs h-8 rounded-lg border-slate-200"
+                        />
+                      </div>
+                    </div>
 
-            <div className="flex flex-col">
-              <Label className="mb-1">Ancien / Nouveau</Label>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant={filterDays === "new-30" ? "default" : "outline"}
-                  onClick={() =>
-                    setFilterDays(filterDays === "new-30" ? "none" : "new-30")
-                  }
-                  className="flex items-center gap-1"
-                >
-                  <ArrowDown className="h-4 w-4" /> Nouveau
-                </Button>
-                <Button
-                  size="sm"
-                  variant={filterDays === "old-30" ? "default" : "outline"}
-                  onClick={() =>
-                    setFilterDays(filterDays === "old-30" ? "none" : "old-30")
-                  }
-                  className="flex items-center gap-1"
-                >
-                  <ArrowUp className="h-4 w-4" /> Ancien
-                </Button>
-              </div>
+                    <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+                      {hasActiveFilters && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleResetFilters}
+                          className="flex-1 h-8 rounded-lg text-xs border-slate-200 text-slate-600 hover:text-red-600"
+                        >
+                          <RotateCcw className="w-3 h-3 mr-1" />
+                          Effacer
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setFilterMenuOpen(false)}
+                        className="flex-1 h-8 rounded-lg text-xs bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white"
+                      >
+                        Appliquer
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {hasActiveFilters && (
               <Button
-                size="sm"
                 variant="ghost"
+                size="icon"
                 onClick={handleResetFilters}
-                className="text-gray-500 hover:text-red-600 flex items-center gap-1.5 h-9"
-                title="Effacer tous les filtres"
+                className="h-9 w-9 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50"
+                title="Réinitialiser les filtres"
               >
-                <RotateCcw className="h-4 w-4" /> Réinitialiser
+                <RotateCcw className="w-4 h-4" />
               </Button>
             )}
 
-            <div className="ml-auto px-4 py-2 text-[var(--color-700)] bg-[var(--color-50)] border border-[var(--color-200)] rounded-xl shadow font-semibold flex items-center gap-1.5">
-              <span>Total : {filteredPatients.length}</span>
-              {hasActiveFilters && (
-                <span className="text-xs text-gray-500 font-normal">
-                  (sur {patients.length})
-                </span>
-              )}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            <Button
+              onClick={() => setIsAddOpen(true)}
+              className="h-9 rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow-sm flex items-center gap-2 text-sm font-semibold"
+            >
+              <Plus className="w-4 h-4" />
+              Nouveau patient
+            </Button>
 
-      {/* Table */}
-      <Card className="border-[var(--color-200)] shadow-md">
-        <CardContent>
-          <div className="rounded-lg border border-[var(--color-100)]">
-            <div className="max-h-99 overflow-y-auto">
-              <Table className="w-full border-collapse">
-                <TableHeader className="sticky top-0 bg-gradient-to-r from-[var(--color-50)] to-[var(--color-100)] z-10">
-                  <TableRow>
-                    <TableHead
-                      onClick={() => toggleSort("nom")}
-                      className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)] cursor-pointer select-none hover:bg-[var(--color-100)] transition"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        Nom
-                        {sortBy === "nom" &&
-                          (sortOrder === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          ))}
-                      </div>
-                    </TableHead>
-                    <TableHead
-                      onClick={() => toggleSort("age")}
-                      className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)] cursor-pointer select-none hover:bg-[var(--color-100)] transition"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        Date de Naissance
-                        {sortBy === "age" &&
-                          (sortOrder === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          ))}
-                      </div>
-                    </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)]">
-                      Téléphone
-                    </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)]">
-                      Groupe
-                    </TableHead>
-                    <TableHead
-                      onClick={() => toggleSort("date")}
-                      className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)] cursor-pointer select-none hover:bg-[var(--color-100)] transition"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        Créé le
-                        {sortBy === "date" &&
-                          (sortOrder === "asc" ? (
-                            <ArrowUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ArrowDown className="w-3.5 h-3.5" />
-                          ))}
-                      </div>
-                    </TableHead>
-                    <TableHead className="px-4 py-3 font-bold text-[var(--color-800)] text-sm border-b border-[var(--color-200)] text-center">
-                      Actions
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <TableSkeletonRows
-                      columns={6}
-                      rows={6}
-                      widths={["w-3/4", "w-1/2", "w-2/3", "w-1/3", "w-1/2", "w-16"]}
-                    />
-                  ) : filteredPatients.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-gray-500">
-                        Aucun patient trouvé
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredPatients.map((p) => (
-                      <TableRow key={p.id} className="hover:bg-[var(--color-50)]/50">
-                        <TableCell className="font-medium text-gray-900">{p.nom}</TableCell>
-                        <TableCell>
-                          {formatDateFR(p.dateDeNaissance)}
-                        </TableCell>
-                        <TableCell>{p.telephone ?? "-"}</TableCell>
-                        <TableCell>
-                          {p.groupeSanguin ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--color-100)] text-[var(--color-800)]">
-                              {p.groupeSanguin.replace("_", " ")}
-                            </span>
-                          ) : (
-                            "-"
-                          )}
-                        </TableCell>
-                        <TableCell>{formatDateFR(p.createdAt)}</TableCell>
-                        <TableCell className="flex justify-center items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchPatients}
+              disabled={loading}
+              className="h-9 w-9 rounded-xl border-slate-200 hover:bg-slate-50 text-slate-600"
+              title="Rafraîchir"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+        </div>
+
+        {/* ======================================================== */}
+        {/* SUMMARY CARDS (identique à DepensesPage)                 */}
+        {/* ======================================================== */}
+        <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Total Patients */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+              <Users className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                Total des Patients
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  <>
+                    {filteredPatients.length} patient
+                    {filteredPatients.length > 1 ? "s" : ""}
+                    {hasActiveFilters && (
+                      <span className="text-xs font-normal text-slate-400 ml-1">
+                        / {patients.length}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Dossiers actifs enregistrés
+              </p>
+            </div>
+          </Card>
+
+          {/* Total Crédits Restants */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+              <CreditCard className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 leading-none">
+                Total Crédits Restants
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-rose-700 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-24 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${Number(
+                    hasActiveFilters ? filteredCreditAmount : totalCreditAmount
+                  ).toLocaleString("fr-FR")} DA`
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {hasActiveFilters ? "Sur la sélection actuelle" : "Solde global impayé"}
+              </p>
+            </div>
+          </Card>
+
+          {/* Patients avec Solde Impayé */}
+          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+              <AlertCircle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
+                Patients Débiteurs
+              </p>
+              <div className="mt-1 text-lg font-extrabold text-emerald-700 leading-tight">
+                {loading ? (
+                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                ) : (
+                  `${patientsWithDebtCount} dossier${
+                    patientsWithDebtCount > 1 ? "s" : ""
+                  }`
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                {patients.length > 0
+                  ? `${Math.round(
+                      ((patients.length - patientsWithDebtCount) / patients.length) *
+                        100
+                    )}% des dossiers soldés`
+                  : "Aucun dossier"}
+              </p>
+            </div>
+          </Card>
+        </div>
+
+        {/* ======================================================== */}
+        {/* PATIENTS TABLE (style tableau des dépenses)              */}
+        {/* ======================================================== */}
+        <div className="flex-1 min-h-0 flex flex-col bg-white rounded-xl shadow-lg overflow-hidden border border-[var(--color-100)]">
+          <div className="flex-1 min-h-0 overflow-auto">
+            <table className="w-full">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-[var(--color-600)] text-white">
+                  <th
+                    onClick={() => toggleSort("nom")}
+                    className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider cursor-pointer select-none hover:bg-[var(--color-700)] transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Patient {sortIcon("nom")}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => toggleSort("age")}
+                    className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider cursor-pointer select-none hover:bg-[var(--color-700)] transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Naissance {sortIcon("age")}
+                    </div>
+                  </th>
+                  <th className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider">
+                    Téléphone
+                  </th>
+                  <th className="bg-[var(--color-600)] text-center px-4 py-4 font-semibold text-sm uppercase tracking-wider w-[110px]">
+                    Groupe
+                  </th>
+                  <th
+                    onClick={() => toggleSort("credit")}
+                    className="bg-[var(--color-600)] text-right px-6 py-4 font-semibold text-sm uppercase tracking-wider cursor-pointer select-none hover:bg-[var(--color-700)] transition-colors w-[190px]"
+                  >
+                    <div className="flex items-center justify-end gap-1.5">
+                      Solde / Crédit {sortIcon("credit")}
+                    </div>
+                  </th>
+                  <th
+                    onClick={() => toggleSort("date")}
+                    className="bg-[var(--color-600)] text-left px-6 py-4 font-semibold text-sm uppercase tracking-wider cursor-pointer select-none hover:bg-[var(--color-700)] transition-colors w-[160px]"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      Créé le {sortIcon("date")}
+                    </div>
+                  </th>
+                  <th className="bg-[var(--color-600)] text-right px-6 py-4 font-semibold text-sm uppercase tracking-wider w-[130px]">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-gray-100">
+                {loading ? (
+                  Array.from({ length: 6 }).map((_, i) => (
+                    <tr key={`pat-skel-${i}`} className="animate-pulse">
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-40 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-24 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-28 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="h-5 w-10 bg-[var(--color-200)]/60 rounded-full mx-auto" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-6 w-24 bg-[var(--color-200)]/60 rounded-full ml-auto" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-24 bg-[var(--color-200)]/60 rounded" />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-4 w-16 bg-[var(--color-200)]/60 rounded ml-auto" />
+                      </td>
+                    </tr>
+                  ))
+                ) : filteredPatients.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center">
+                      <div className="flex flex-col items-center justify-center space-y-2">
+                        <Stethoscope className="w-10 h-10 text-gray-300" />
+                        <p className="text-sm font-semibold text-gray-700">
+                          Aucun patient trouvé
+                        </p>
+                        <p className="text-xs text-gray-500 max-w-xs">
+                          {hasActiveFilters
+                            ? "Aucun résultat ne correspond à vos filtres."
+                            : "Aucun patient n'a encore été enregistré."}
+                        </p>
+                        {!hasActiveFilters && (
                           <Button
                             size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setselectedPatient(p);
-                              setviewpatient(true);
-                            }}
-                            title="Voir la fiche"
+                            onClick={() => setIsAddOpen(true)}
+                            className="mt-2 text-xs rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white"
                           >
-                            <Eye className="w-4 h-4 text-blue-600" />
+                            <Plus className="w-3.5 h-3.5 mr-1" />
+                            Ajouter un patient
                           </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPatients.map((p, index) => (
+                    <tr
+                      key={p.id}
+                      onClick={() => {
+                        setselectedPatient(p);
+                        setviewpatient(true);
+                      }}
+                      className={`transition-colors hover:bg-[var(--color-50)] cursor-pointer ${
+                        index % 2 === 0 ? "bg-white" : "bg-gray-50"
+                      }`}
+                    >
+                      <td className="px-6 py-4 text-sm font-semibold text-gray-800">
+                        {p.nom}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2 text-sm text-gray-700 font-medium">
+                          <Calendar
+                            size={15}
+                            className="text-[var(--color-500)] shrink-0"
+                          />
+                          {formatDateFR(p.dateDeNaissance)}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-700">
+                        {p.telephone || "—"}
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        {p.groupeSanguin ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--color-100)] text-[var(--color-800)] border border-[var(--color-200)]">
+                            {p.groupeSanguin.replace("_", " ")}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        {(Number(p.detteRestante) || 0) > 0 ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                            {Number(p.detteRestante).toLocaleString("fr-FR")} DA
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            Payée
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-gray-600">
+                        {formatDateFR(p.createdAt)}
+                      </td>
+                      <td
+                        className="px-6 py-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1.5">
+                         
                           <DialogPage
                             title="Supprimer le patient"
                             triggerText="Supprimer"
                             description={`Êtes-vous sûr de vouloir supprimer le patient "${p.nom}" ? Cette action est irréversible et supprimera toutes ses consultations.`}
                             onConfirm={() => handleDelete(p.id)}
                           />
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }
-

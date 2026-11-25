@@ -257,6 +257,24 @@ export default function NewConsultationPage({
     }
   }, [viderForm, setViderForm]);
 
+  // Calcul dynamique de l'état actif / inactif pour l'enregistrement de la consultation
+  const canSave = React.useMemo(() => {
+    const hasAnyData = Boolean(
+      form.note?.trim() ||
+      form.motifDeConsultation?.trim() ||
+      form.rendezVousDate ||
+      (form.traitements && form.traitements.length > 0) ||
+      (form.ordonnance?.items && form.ordonnance.items.length > 0) ||
+      (form.bilanRecip?.items && form.bilanRecip.items.length > 0) ||
+      (form.justification &&
+        (typeof form.justification === "string"
+          ? form.justification.trim()
+          : form.justification?.texte?.trim())) ||
+      (form.radios && form.radios.length > 0)
+    );
+    return Boolean(hasAnyData && !saving);
+  }, [form, saving]);
+
   async function handleSave() {
     setErrorModal({ open: false, title: "Champs requis", message: "" });
     setSaving(true);
@@ -281,7 +299,7 @@ export default function NewConsultationPage({
         );
       }
 
-      // 2. Validate treatments session acts and payments
+      // 2. Validate treatments session acts & pricing
       for (let i = 0; i < form.traitements.length; i++) {
         const tr = form.traitements[i];
         if (!tr.acteRealise || !tr.acteRealise.trim()) {
@@ -290,20 +308,19 @@ export default function NewConsultationPage({
             `Veuillez renseigner l'acte réalisé pour le soin "${tr.description}".`,
           );
         }
-        if (tr.hasVersement && parseFloat(tr.versementMontant) > 0) {
-          const m = parseFloat(tr.versementMontant);
-          if (tr.traitementId && m > tr.resteAPayer) {
+        if (tr.nouveauTraitement) {
+          const p = parseFloat(tr.prixTotal);
+          if (!tr.prixTotal || isNaN(p) || p <= 0) {
             setActiveTreatmentIndex(i);
             throw new Error(
-              `Le versement (${m.toLocaleString("fr-FR")} DZD) pour "${tr.description}" ne peut pas dépasser le reste à payer (${tr.resteAPayer.toLocaleString("fr-FR")} DZD).`,
+              `Le prix total est obligatoire pour le nouveau traitement "${tr.description}".`,
             );
           }
         }
       }
 
-      // Format treatments payload for API
+      // Format treatments payload for API (versement & RDV will be completed in save modal)
       const formattedTraitements = form.traitements.map((tr) => {
-        const montantNum = parseFloat(tr.versementMontant);
         return {
           traitementId: tr.traitementId || null,
           nouveauTraitement: tr.nouveauTraitement
@@ -314,23 +331,17 @@ export default function NewConsultationPage({
                 statut: "EN_COURS",
               }
             : null,
+          description: tr.description?.trim() || "",
+          dent: tr.dent?.trim() || null,
+          prixTotal: parseFloat(tr.prixTotal) || 0,
+          totalPaye: tr.totalPaye !== undefined ? tr.totalPaye : 0,
+          resteAPayer:
+            tr.resteAPayer !== undefined
+              ? tr.resteAPayer
+              : parseFloat(tr.prixTotal) || 0,
           acteRealise: tr.acteRealise.trim(),
-          versement:
-            tr.hasVersement && montantNum > 0
-              ? {
-                  montant: montantNum,
-                  note: tr.versementNote?.trim() || "Versement de séance",
-                }
-              : null,
-          rendezVous:
-            tr.hasRendezVous && tr.rendezVousDate
-              ? {
-                  date: tr.rendezVousDate,
-                  description:
-                    tr.rendezVousDescription?.trim() ||
-                    `Suite séance ${tr.description}`,
-                }
-              : null,
+          versement: null,
+          rendezVous: null,
         };
       });
 
@@ -346,6 +357,20 @@ export default function NewConsultationPage({
       setSaving(false);
     }
   }
+
+  // Raccourci clavier Ctrl+S / Cmd+S pour enregistrer quand le bouton est actif
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        if (canSave && !saving) {
+          handleSave();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [canSave, saving]);
 
   // Edit actions for header items
   const handleEdit = (type, index = null) => {
@@ -472,7 +497,14 @@ export default function NewConsultationPage({
       showErrorModal("Veuillez renseigner la description du soin.");
       return;
     }
-    const prix = parseFloat(newTreatmentFields.prixTotal) || 0;
+    const prixStr = String(newTreatmentFields.prixTotal ?? "").trim();
+    const prix = parseFloat(prixStr);
+    if (!prixStr || isNaN(prix) || prix <= 0) {
+      showErrorModal(
+        "Le prix total est obligatoire et doit être un montant supérieur à 0 DZD.",
+      );
+      return;
+    }
     const newEntry = {
       traitementId: null,
       nouveauTraitement: {
@@ -951,26 +983,6 @@ export default function NewConsultationPage({
               {form.traitements[activeTreatmentIndex] &&
                 (() => {
                   const tr = form.traitements[activeTreatmentIndex];
-                  console.log(tr);
-                  // A block is "active" as soon as one of its fields has a value
-                  const versementOn = Boolean(
-                    tr.versementMontant || tr.versementNote,
-                  );
-                  const rdvOn = Boolean(
-                    tr.rendezVousDate || tr.rendezVousDescription,
-                  );
-
-                  const fieldClass = (on) =>
-                    `h-9 rounded-lg bg-white text-xs transition focus:ring-2 focus:ring-[var(--color-400)] ${
-                      on ? "border-[var(--color-300)]" : "border-slate-300"
-                    }`;
-
-                  const blockClass = (on) =>
-                    `rounded-lg border p-3.5 transition-colors ${
-                      on
-                        ? "border-[var(--color-300)] bg-white shadow-sm"
-                        : "border-slate-200 bg-slate-50/60"
-                    }`;
 
                   return (
                     <div className="space-y-4 p-5">
@@ -994,135 +1006,6 @@ export default function NewConsultationPage({
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        {/* VERSEMENT */}
-                        <div className={blockClass(versementOn)}>
-                          <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-slate-900">
-                            <DollarSign
-                              size={14}
-                              className={
-                                versementOn
-                                  ? "text-[var(--color-600)]"
-                                  : "text-slate-400"
-                              }
-                            />
-                            Versement de séance
-                            <span className="font-normal text-slate-400">
-                              (optionnel)
-                            </span>
-                          </div>
-
-                          <div className="space-y-2.5">
-                            <div>
-                              <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                                Montant versé (DZD)
-                              </label>
-                              <Input
-                                type="number"
-                                min="0"
-                                step="100"
-                                value={tr.versementMontant || ""}
-                                onChange={(e) =>
-                                  updateActiveTreatment({
-                                    versementMontant: e.target.value,
-                                    hasVersement: Boolean(
-                                      e.target.value || tr.versementNote,
-                                    ),
-                                  })
-                                }
-                                placeholder="0"
-                                className={fieldClass(
-                                  Boolean(tr.versementMontant),
-                                )}
-                              />
-                            </div>
-                            <div>
-                              <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                                Note / Mode de règlement
-                              </label>
-                              <Input
-                                type="text"
-                                value={tr.versementNote || ""}
-                                onChange={(e) =>
-                                  updateActiveTreatment({
-                                    versementNote: e.target.value,
-                                    hasVersement: Boolean(
-                                      e.target.value || tr.versementMontant,
-                                    ),
-                                  })
-                                }
-                                placeholder="Ex: Espèces, Acompte séance..."
-                                className={fieldClass(
-                                  Boolean(tr.versementNote),
-                                )}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* PROCHAIN RDV */}
-                        <div className={blockClass(rdvOn)}>
-                          <div className="mb-3 flex items-center gap-1.5 text-xs font-medium text-slate-900">
-                            <Calendar
-                              size={14}
-                              className={
-                                rdvOn
-                                  ? "text-[var(--color-600)]"
-                                  : "text-slate-400"
-                              }
-                            />
-                            Prochain rendez-vous
-                            <span className="font-normal text-slate-400">
-                              (optionnel)
-                            </span>
-                          </div>
-
-                          <div className="space-y-2.5">
-                            <div>
-                              <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                                Date et heure
-                              </label>
-                              <Input
-                                type="datetime-local"
-                                value={tr.rendezVousDate || ""}
-                                onChange={(e) =>
-                                  updateActiveTreatment({
-                                    rendezVousDate: e.target.value,
-                                    hasRendezVous: Boolean(
-                                      e.target.value ||
-                                      tr.rendezVousDescription,
-                                    ),
-                                  })
-                                }
-                                className={fieldClass(
-                                  Boolean(tr.rendezVousDate),
-                                )}
-                              />
-                            </div>
-                            <div>
-                              <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                                Objet de la prochaine séance
-                              </label>
-                              <Input
-                                type="text"
-                                value={tr.rendezVousDescription || ""}
-                                onChange={(e) =>
-                                  updateActiveTreatment({
-                                    rendezVousDescription: e.target.value,
-                                    hasRendezVous: Boolean(
-                                      e.target.value || tr.rendezVousDate,
-                                    ),
-                                  })
-                                }
-                                placeholder="Ex: Obturation définitive composite..."
-                                className={fieldClass(
-                                  Boolean(tr.rendezVousDescription),
-                                )}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
                       <div className="mt-4 pt-3 border-t border-slate-100">
                         <div className="flex flex-wrap items-center justify-between text-xs text-slate-600 mb-1.5">
                           <span>
@@ -1155,7 +1038,6 @@ export default function NewConsultationPage({
                           </span>
                         </div>
                       </div>
-                      {/* Treatment summary: keep your existing block here, unchanged */}
                     </div>
                   );
                 })()}
@@ -1180,13 +1062,23 @@ export default function NewConsultationPage({
         </div>
         {/* ====================== */}
         {/* 💾 BOUTON ENREGISTRER */}
-        {/* ====================== */}
-        <div className="flex justify-end pt-4 border-t border-slate-100">
+        {/* ======================
+        
+          <div className="flex justify-end pt-4 border-t border-slate-100">
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--color-600)] text-white hover:bg-[var(--color-700)] disabled:opacity-60 shadow-md hover:shadow-lg transition-all font-medium text-sm"
+            disabled={!canSave || saving}
+            title={
+              canSave
+                ? "Enregistrer la consultation (Ctrl+S)"
+                : "Renseignez au moins un élément pour activer l'enregistrement"
+            }
+            className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl font-medium text-sm transition-all shadow-md ${
+              canSave && !saving
+                ? "bg-[var(--color-600)] text-white hover:bg-[var(--color-700)] hover:shadow-lg cursor-pointer"
+                : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-60 shadow-none"
+            }`}
           >
             {saving ? (
               <>
@@ -1200,7 +1092,8 @@ export default function NewConsultationPage({
               </>
             )}
           </button>
-        </div>
+        </div>*/}
+      
       </div>
 
       {/* ======================================================== */}
@@ -1667,12 +1560,13 @@ export default function NewConsultationPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Prix Total Estimé (DZD) *
+                  Prix Total Estimé (DZD) <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   type="number"
-                  min="0"
+                  min="1"
                   step="100"
+                  required
                   placeholder="Ex: 15000"
                   value={newTreatmentFields.prixTotal}
                   onChange={(e) =>
@@ -1681,8 +1575,19 @@ export default function NewConsultationPage({
                       prixTotal: e.target.value,
                     }))
                   }
-                  className="h-10 rounded-xl bg-white text-xs"
+                  className={`h-10 rounded-xl bg-white text-xs ${
+                    newTreatmentFields.prixTotal &&
+                    parseFloat(newTreatmentFields.prixTotal) <= 0
+                      ? "border-rose-400 focus:ring-rose-400"
+                      : ""
+                  }`}
                 />
+                {(!newTreatmentFields.prixTotal ||
+                  parseFloat(newTreatmentFields.prixTotal) <= 0) && (
+                  <p className="text-[11px] text-rose-500 mt-1">
+                    Le prix total est obligatoire (supérieur à 0 DZD).
+                  </p>
+                )}
               </div>
 
               <DialogFooter className="mt-4 flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -1696,9 +1601,13 @@ export default function NewConsultationPage({
                 </Button>
                 <Button
                   type="button"
-                  disabled={!newTreatmentFields.description.trim()}
+                  disabled={
+                    !newTreatmentFields.description.trim() ||
+                    !newTreatmentFields.prixTotal ||
+                    parseFloat(newTreatmentFields.prixTotal) <= 0
+                  }
                   onClick={handleAddNewTreatment}
-                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs"
+                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Créer et ajouter cet onglet
                 </Button>
@@ -1791,6 +1700,44 @@ export default function NewConsultationPage({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ======================================================== */}
+      {/* 💾 BOUTON FLOTTANT D'ENREGISTREMENT (ACTIVE / INACTIVE) */}
+      {/* ======================================================== */}
+      <button
+        type="button"
+        onClick={handleSave}
+        disabled={!canSave || saving}
+        title={
+          canSave
+            ? "Enregistrer la consultation (Ctrl+S)"
+            : "Renseignez au moins un élément (soin, note clinique, motif, ordonnance...) pour activer l'enregistrement"
+        }
+        className={`fixed bottom-6 right-6 z-40 flex items-center gap-2.5 px-5 py-3.5 rounded-full font-semibold text-sm transition-all duration-200 select-none shadow-lg ${
+          saving
+            ? "bg-[var(--color-600)] text-white opacity-90 cursor-wait shadow-xl"
+            : canSave
+            ? "bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white shadow-xl hover:shadow-2xl shadow-[var(--color-600)]/30 hover:scale-105 active:scale-95 cursor-pointer ring-2 ring-white/30"
+            : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 cursor-not-allowed opacity-60 shadow-none"
+        }`}
+      >
+        {saving ? (
+          <>
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span>Enregistrement...</span>
+          </>
+        ) : (
+          <>
+            <Save className={`w-5 h-5 ${canSave ? "text-white" : "text-slate-400"}`} />
+            <span>
+              Enregistrer<span className="hidden sm:inline"> la consultation</span>
+            </span>
+            {canSave && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
+            )}
+          </>
+        )}
+      </button>
     </div>
   );
 }

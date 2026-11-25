@@ -40,6 +40,7 @@ export async function GET(request) {
               },
               radios: true,
               bilansFiles: true,
+              paiements: true,
               consultationsTraitement: {
                 include: {
                   traitement: {
@@ -108,6 +109,7 @@ export async function GET(request) {
               },
             },
           },
+
           paiements: {
             orderBy: { date: "desc" },
             include: {
@@ -118,6 +120,14 @@ export async function GET(request) {
                   dent: true,
                   prixTotal: true,
                   statut: true,
+                },
+              },
+              consultation: {
+                select: {
+                  id: true,
+                  createdAt: true,
+                  motifDeConsultation: true,
+                  prix: true,
                 },
               },
             },
@@ -147,7 +157,7 @@ export async function GET(request) {
         );
       }
 
-      // Compute financial summary
+      // Compute financial summary - Strictly separating Treatments and Consultations
       const traitementsEnriched = (patient.traitements || []).map((t) => {
         const totalPaye = (t.versements || []).reduce(
           (sum, v) => sum + (Number(v.montant) || 0),
@@ -161,36 +171,163 @@ export async function GET(request) {
         };
       });
 
-      const totalDu = traitementsEnriched
+      // 1. Soins & Traitements stats
+      const totalTraitements = traitementsEnriched
         .filter((t) => t.statut !== "ANNULE")
         .reduce((sum, t) => sum + (Number(t.prixTotal) || 0), 0);
 
-      const totalPaye = (patient.paiements || []).reduce(
-        (sum, p) => sum + (Number(p.montant) || 0),
+      const payeTraitements = (patient.paiements || [])
+        .filter((p) => p.consultationId == null || p.traitementId != null)
+        .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+
+      const detteTraitements = Math.max(0, totalTraitements - payeTraitements);
+
+      // 2. Consultations stats
+      const consultationsEnriched = (patient.consultations || []).map((c) => {
+        const hasTreatments = (c.consultationsTraitement || []).length > 0;
+        const paid = (c.paiements || []).reduce(
+          (sum, p) => sum + (Number(p.montant) || 0),
+          0
+        );
+        const prix = Number(c.prix) || 0;
+        const reste = Math.max(0, prix - paid);
+        let statutPaiement = "SANS_FRAIS";
+        if (prix > 0) {
+          if (paid >= prix) statutPaiement = "PAYE";
+          else if (paid > 0) statutPaiement = "PARTIEL";
+          else statutPaiement = "NON_PAYE";
+        }
+        return {
+          ...c,
+          prix,
+          hasTreatments,
+          totalPaye: paid,
+          resteAPayer: reste,
+          statutPaiement,
+        };
+      });
+
+      const totalConsultations = consultationsEnriched.reduce(
+        (sum, c) => sum + (c.prix || 0),
         0
       );
 
-      const detteRestante = Math.max(0, totalDu - totalPaye);
+      const payeConsultations = (patient.paiements || [])
+        .filter((p) => p.consultationId != null && p.traitementId == null)
+        .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+
+      const detteConsultations = Math.max(
+        0,
+        totalConsultations - payeConsultations
+      );
+
+      // Global aggregates & compatibility fields
+      const detteTotale = detteTraitements + detteConsultations;
+      const totalGeneral = totalTraitements + totalConsultations;
+      const payeGeneral = payeTraitements + payeConsultations;
+
+      const totalDu = totalTraitements;
+      const totalPaye = payeTraitements;
+      const detteRestante = detteTotale;
 
       return NextResponse.json({
         ...patient,
         traitements: traitementsEnriched,
+        consultations: consultationsEnriched,
+        // Separate treatment finances
+        totalTraitements,
+        payeTraitements,
+        detteTraitements,
+        // Separate consultation finances
+        totalConsultations,
+        payeConsultations,
+        detteConsultations,
+        // Overall totals
+        totalGeneral,
+        payeGeneral,
+        detteTotale,
+        // Compatibility
         totalDu,
         totalPaye,
         detteRestante,
       });
     } else {
-      // Fetch all patients
+      // Fetch all patients with treatments, consultations, and payments
       const patients = await prisma.patient.findMany({
         orderBy: { createdAt: "desc" },
         include: {
-          consultations: false,
-          ordonnances: false,
-          bilans: false,
-          paiements: false,
+          traitements: {
+            where: { statut: { not: "ANNULE" } },
+            select: {
+              id: true,
+              prixTotal: true,
+              statut: true,
+            },
+          },
+          consultations: {
+            select: {
+              id: true,
+              prix: true,
+            },
+          },
+          paiements: {
+            select: {
+              id: true,
+              montant: true,
+              traitementId: true,
+              consultationId: true,
+            },
+          },
         },
       });
-      return NextResponse.json(patients);
+
+      const enrichedPatients = patients.map((patient) => {
+        // Soins
+        const totalTraitements = (patient.traitements || []).reduce(
+          (sum, t) => sum + (Number(t.prixTotal) || 0),
+          0
+        );
+        const payeTraitements = (patient.paiements || [])
+          .filter((p) => p.consultationId == null || p.traitementId != null)
+          .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+        const detteTraitements = Math.max(0, totalTraitements - payeTraitements);
+
+        // Consultations
+        const totalConsultations = (patient.consultations || []).reduce(
+          (sum, c) => sum + (Number(c.prix) || 0),
+          0
+        );
+        const payeConsultations = (patient.paiements || [])
+          .filter((p) => p.consultationId != null && p.traitementId == null)
+          .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+        const detteConsultations = Math.max(0, totalConsultations - payeConsultations);
+
+        const detteTotale = detteTraitements + detteConsultations;
+        const totalGeneral = totalTraitements + totalConsultations;
+        const payeGeneral = payeTraitements + payeConsultations;
+
+        const { traitements, consultations, paiements, ...rest } = patient;
+        return {
+          ...rest,
+          // Separate figures
+          totalTraitements,
+          payeTraitements,
+          detteTraitements,
+          totalConsultations,
+          payeConsultations,
+          detteConsultations,
+          // Combined / Global
+          totalGeneral,
+          payeGeneral,
+          detteTotale,
+          // Backward compatibility: detteRestante includes total debt so credit filter works!
+          totalDu: totalTraitements,
+          totalPaye: payeTraitements,
+          detteRestante: detteTotale,
+        };
+      });
+
+      return NextResponse.json(enrichedPatients);
     }
   } catch (error) {
     console.error("❌ Error fetching patients:", error);

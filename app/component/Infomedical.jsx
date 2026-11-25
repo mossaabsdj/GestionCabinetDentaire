@@ -28,7 +28,64 @@ import {
   Stethoscope,
   ClipboardList,
   Sparkles,
+  Banknote,
 } from "lucide-react";
+
+function isSameDate(itemDate, targetDateStr) {
+  if (!targetDateStr) return true;
+  if (!itemDate) return false;
+  const d = new Date(itemDate);
+  if (isNaN(d.getTime())) return false;
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}` === targetDateStr;
+}
+
+// 💰 Helper: calculer le versement associé à ce traitement lors de cette séance
+function getTreatmentSessionVersement(ct, visit) {
+  if (!ct?.traitement?.versements || !visit?.createdAt) {
+    return { montant: 0, note: null };
+  }
+  const visitTime = new Date(visit.createdAt).getTime();
+
+  let matches = ct.traitement.versements.filter(
+    (v) => v.note && visit.id && v.note.includes(`#${visit.id}`),
+  );
+
+  if (matches.length === 0) {
+    matches = ct.traitement.versements.filter((v) => {
+      const vTime = v.date ? new Date(v.date).getTime() : NaN;
+      if (!isNaN(vTime) && Math.abs(vTime - visitTime) <= 300000) return true;
+      const vCreatedTime = v.createdAt ? new Date(v.createdAt).getTime() : NaN;
+      if (!isNaN(vCreatedTime) && Math.abs(vCreatedTime - visitTime) <= 300000)
+        return true;
+      return false;
+    });
+  }
+
+  if (matches.length === 0) {
+    const sameDayVersements = ct.traitement.versements.filter(
+      (v) =>
+        isSameDate(v.date, visit.createdAt) ||
+        isSameDate(v.createdAt, visit.createdAt),
+    );
+    if (sameDayVersements.length === 1) {
+      matches = sameDayVersements;
+    }
+  }
+
+  const montant = matches.reduce((sum, v) => sum + (Number(v.montant) || 0), 0);
+  const rawNote = matches
+    .map((v) => v.note)
+    .filter(Boolean)
+    .join(", ");
+  const note = rawNote
+    ? rawNote.replace(/\s*\(Séance consultation #\d+\)/g, "").trim()
+    : null;
+
+  return { montant, note };
+}
 
 export default function PatientVisits({
   patientId,
@@ -42,6 +99,8 @@ export default function PatientVisits({
   const [selectedVisit, setSelectedVisit] = useState(null);
   const [currentVisitIndex, setCurrentVisitIndex] = useState(0);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editedData, setEditedData] = useState({});
   const printRef = useRef();
@@ -95,23 +154,24 @@ export default function PatientVisits({
 
   // 🗑️ Delete consultation
   async function handleDelete(id) {
+    setIsDeleting(true);
+    setDeleteError(null);
     try {
       const res = await fetch(`/api/Consulter?id=${id}`, { method: "DELETE" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok)
         throw new Error(data.error || "Erreur lors de la suppression");
       await fetchConsultations();
-      await fetchPatientById(patientId);
+      await fetchPatientById?.(patientId);
+      setDeleteConfirm(false);
+      setSelectedVisit(null);
     } catch (err) {
       console.error("❌ handleDelete error:", err);
-      Swal.fire({
-        icon: "error",
-        title: "Erreur",
-        text: err?.message || "Erreur lors de la suppression de la consultation.",
-        confirmButtonColor: "#d33",
-      });
+      setDeleteError(
+        err?.message || "Erreur lors de la suppression de la consultation.",
+      );
     } finally {
-      setDeleteConfirm(false);
+      setIsDeleting(false);
     }
   }
 
@@ -388,7 +448,10 @@ export default function PatientVisits({
                         </button>
                       )}
                       <button
-                        onClick={() => setDeleteConfirm(true)}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteConfirm(true);
+                        }}
                         className="px-3 sm:px-4 py-2 sm:py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl transition font-semibold shadow-md hover:shadow-lg flex items-center gap-2"
                         title="Supprimer la consultation"
                       >
@@ -524,53 +587,111 @@ export default function PatientVisits({
                   </h3>
                   <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-sm border-collapse min-w-[500px]">
+                      <table className="w-full text-sm border-collapse min-w-[550px]">
                         <thead>
                           <tr className="border-b bg-teal-50/70 text-slate-700">
                             <th className="text-left p-3 font-semibold">Traitement</th>
                             <th className="text-left p-3 font-semibold">Dent</th>
                             <th className="text-left p-3 font-semibold">Acte réalisé lors de cette séance</th>
+                            <th className="text-left p-3 font-semibold">Versement</th>
                             <th className="text-left p-3 font-semibold">Statut</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {selectedVisit.consultationsTraitement.map((ct) => (
-                            <tr key={ct.id} className="hover:bg-slate-50/50">
-                              <td className="p-3 font-semibold text-slate-800">
-                                {ct.traitement?.description || "—"}
-                              </td>
-                              <td className="p-3 text-slate-700">
-                                {ct.traitement?.dent ? (
-                                  <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800">
-                                    Dent {ct.traitement.dent}
-                                  </span>
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td className="p-3 text-slate-900 font-medium">
-                                {ct.acteRealise || "Soin / Contrôle"}
-                              </td>
-                              <td className="p-3">
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                    ct.traitement?.statut === "TERMINE"
-                                      ? "bg-emerald-100 text-emerald-800"
+                          {selectedVisit.consultationsTraitement.map((ct) => {
+                            const vInfo = getTreatmentSessionVersement(ct, selectedVisit);
+                            return (
+                              <tr key={ct.id} className="hover:bg-slate-50/50">
+                                <td className="p-3 font-semibold text-slate-800">
+                                  {ct.traitement?.description || "—"}
+                                </td>
+                                <td className="p-3 text-slate-700">
+                                  {ct.traitement?.dent ? (
+                                    <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800">
+                                      Dent {ct.traitement.dent}
+                                    </span>
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                                <td className="p-3 text-slate-900 font-medium">
+                                  {ct.acteRealise || "Soin / Contrôle"}
+                                </td>
+                                <td className="p-3">
+                                  {vInfo.montant > 0 ? (
+                                    <div className="flex flex-col gap-0.5">
+                                      <span className="inline-flex items-center gap-1 font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200 text-xs w-fit">
+                                        +{vInfo.montant.toLocaleString("fr-FR")} DZD
+                                      </span>
+                                      {vInfo.note && (
+                                        <span
+                                          className="text-[11px] text-slate-500 italic truncate max-w-[150px]"
+                                          title={vInfo.note}
+                                        >
+                                          {vInfo.note}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400 font-medium text-xs bg-slate-50 px-2 py-0.5 rounded border border-slate-200 inline-block">
+                                      0 DZD
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="p-3">
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                      ct.traitement?.statut === "TERMINE"
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : ct.traitement?.statut === "ANNULE"
+                                          ? "bg-rose-100 text-rose-800"
+                                          : "bg-blue-100 text-blue-800"
+                                    }`}
+                                  >
+                                    {ct.traitement?.statut === "TERMINE"
+                                      ? "Terminé"
                                       : ct.traitement?.statut === "ANNULE"
-                                        ? "bg-rose-100 text-rose-800"
-                                        : "bg-blue-100 text-blue-800"
-                                  }`}
-                                >
-                                  {ct.traitement?.statut === "TERMINE"
-                                    ? "Terminé"
-                                    : ct.traitement?.statut === "ANNULE"
-                                      ? "Annulé"
-                                      : "En cours"}
-                                </span>
+                                        ? "Annulé"
+                                        : "En cours"}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        {selectedVisit.consultationsTraitement.some(
+                          (ct) =>
+                            getTreatmentSessionVersement(ct, selectedVisit).montant > 0,
+                        ) && (
+                          <tfoot>
+                            <tr className="bg-emerald-50/60 border-t border-emerald-200 text-xs font-semibold text-slate-800">
+                              <td
+                                colSpan={3}
+                                className="p-3 text-right uppercase tracking-wider text-emerald-950"
+                              >
+                                Total versements de la séance :
+                              </td>
+                              <td
+                                colSpan={2}
+                                className="p-3 font-bold text-sm text-emerald-800"
+                              >
+                                +
+                                {selectedVisit.consultationsTraitement
+                                  .reduce(
+                                    (sum, ct) =>
+                                      sum +
+                                      getTreatmentSessionVersement(
+                                        ct,
+                                        selectedVisit,
+                                      ).montant,
+                                    0,
+                                  )
+                                  .toLocaleString("fr-FR")}{" "}
+                                DZD
                               </td>
                             </tr>
-                          ))}
-                        </tbody>
+                          </tfoot>
+                        )}
                       </table>
                     </div>
                   </div>
@@ -677,30 +798,57 @@ export default function PatientVisits({
       </Dialog>
 
       {/* 🗑️ DELETE CONFIRM DIALOG */}
-      <Dialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+      <Dialog
+        open={deleteConfirm}
+        onOpenChange={(open) => {
+          setDeleteConfirm(open);
+          if (!open) setDeleteError(null);
+        }}
+      >
         <DialogContent className="sm:max-w-lg bg-white rounded-2xl shadow-2xl">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold text-red-600 flex items-center gap-2">
               <Trash2 size={24} />
               Supprimer la consultation ?
             </DialogTitle>
-            <DialogDescription className="text-base text-gray-600 mt-3">
-              Cette action est <b className="text-red-600">irréversible</b>.
-              Êtes-vous sûr de vouloir continuer ?
+            <DialogDescription className="text-sm text-gray-600 mt-3 space-y-2 text-left">
+              <span className="block font-medium text-slate-700">
+                Cette action supprimera définitivement cette consultation ainsi que l'ensemble de ses données associées :
+              </span>
+              <span className="block text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1">
+                <span className="block">• Les versements et règlements enregistrés lors de cette séance</span>
+                <span className="block">• Les soins et traitements créés au cours de cette consultation</span>
+                <span className="block">• L'ordonnance, les bilans, les radios et le rendez-vous liés</span>
+              </span>
+              <span className="block text-red-600 font-semibold text-xs pt-1">
+                ⚠️ Cette action est irréversible.
+              </span>
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex justify-end gap-3 mt-6">
+
+          {deleteError && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-medium">
+              {deleteError}
+            </div>
+          )}
+
+          <DialogFooter className="flex justify-end gap-3 mt-4">
             <button
-              onClick={() => setDeleteConfirm(false)}
-              className="px-6 py-2.5 border-2 border-gray-300 rounded-xl hover:bg-gray-50 transition font-semibold text-gray-700 shadow-sm"
+              onClick={() => {
+                setDeleteConfirm(false);
+                setDeleteError(null);
+              }}
+              disabled={isDeleting}
+              className="px-6 py-2.5 border-2 border-gray-300 rounded-xl hover:bg-gray-50 transition font-semibold text-gray-700 shadow-sm disabled:opacity-50"
             >
               Annuler
             </button>
             <button
               onClick={() => handleDelete(selectedVisit?.id)}
-              className="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition font-semibold shadow-md hover:shadow-lg"
+              disabled={isDeleting}
+              className="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition font-semibold shadow-md hover:shadow-lg flex items-center gap-2 disabled:opacity-60"
             >
-              Supprimer
+              {isDeleting ? "Suppression..." : "Supprimer"}
             </button>
           </DialogFooter>
         </DialogContent>

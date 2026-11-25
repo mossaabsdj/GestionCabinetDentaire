@@ -19,6 +19,8 @@ import {
   Sparkles,
   ArrowRight,
   Eye,
+  Loader2,
+  X,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,17 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+} from "@/components/ui/alert-dialog";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import TraitementDetailModal from "./TraitementDetailModal";
 
@@ -85,7 +98,7 @@ export default function TraitementsTab({
     if (currentPatientId) {
       fetchLocalTraitements();
     }
-  }, [currentPatientId]);
+  }, [currentPatientId, currentPatient?.traitements?.length, currentPatient?.updatedAt]);
 
   // Modal: Nouveau Traitement
   const [internalShowNewModal, setInternalShowNewModal] = useState(false);
@@ -130,6 +143,12 @@ export default function TraitementsTab({
   // Modal: Détails du traitement
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedDetailTraitement, setSelectedDetailTraitement] = useState(null);
+
+  // Modal & Notification Shadcn: Suppression d'un traitement
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
+  const [deleteSuccess, setDeleteSuccess] = useState(null);
 
   // Compute enriched treatments
   const sourceTraitements =
@@ -220,12 +239,14 @@ export default function TraitementsTab({
       return;
     }
 
-    const prix = parseFloat(newForm.prixTotal);
-    if (isNaN(prix) || prix < 0) {
+    const prixStr = String(newForm.prixTotal ?? "").trim();
+    const prix = parseFloat(prixStr);
+    if (!prixStr || isNaN(prix) || prix <= 0) {
       Swal.fire({
         icon: "warning",
-        title: "Montant invalide",
-        text: "Le prix total doit être un nombre positif ou nul.",
+        title: "Prix total obligatoire",
+        text: "Le prix total est obligatoire et doit être un montant supérieur à 0 DZD.",
+        confirmButtonColor: "#d33",
       });
       return;
     }
@@ -496,8 +517,72 @@ export default function TraitementsTab({
     }
   };
 
+  // 6. Delete traitement avec Shadcn
+  const handleConfirmDeleteTraitement = async () => {
+    if (!deleteTarget?.id) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/traitements?id=${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erreur lors de la suppression du traitement");
+      }
+
+      // Fermer la modal de détail si elle affichait ce traitement
+      if (selectedDetailTraitement?.id === deleteTarget.id) {
+        setDetailModalOpen(false);
+        setSelectedDetailTraitement(null);
+      }
+
+      const desc = deleteTarget.description;
+      setDeleteTarget(null);
+      await fetchLocalTraitements();
+      await onRefresh?.();
+
+      setDeleteSuccess(`Le traitement "${desc}" a été supprimé avec succès.`);
+      setTimeout(() => setDeleteSuccess(null), 4500);
+    } catch (err) {
+      console.error("Erreur suppression traitement:", err);
+      setDeleteError(err?.message || "Une erreur est survenue lors de la suppression.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Alerte Shadcn de notification de succès */}
+      <AnimatePresence>
+        {deleteSuccess && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Alert variant="success" className="flex items-center justify-between border-emerald-200 bg-emerald-50 text-emerald-950 shadow-xs rounded-xl">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <div>
+                  <AlertTitle className="text-sm font-semibold text-emerald-950">Succès</AlertTitle>
+                  <AlertDescription className="text-xs text-emerald-800">{deleteSuccess}</AlertDescription>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteSuccess(null)}
+                className="text-emerald-700 hover:text-emerald-950 p-1 rounded-md transition-colors"
+                title="Fermer"
+              >
+                <X size={15} />
+              </button>
+            </Alert>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* ======================================================== */}
       {/* 📊 RÉSUMÉ FINANCIER RAPIDE DU PATIENT */}
       {/* ======================================================== */}
@@ -706,18 +791,19 @@ export default function TraitementsTab({
 
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedDetailTraitement(t);
-                          setDetailModalOpen(true);
+                          setDeleteError(null);
+                          setDeleteTarget(t);
                         }}
-                        className="border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-medium flex items-center gap-1 shadow-2xs"
-                        title="Voir les détails complets du soin"
+                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl text-xs transition-colors"
+                        title="Supprimer ce traitement"
                       >
-                        <Eye size={14} />
-                        Détails
+                        <Trash2 size={15} />
                       </Button>
+
+                     <button></button>
                     </div>
                   </div>
 
@@ -822,11 +908,12 @@ export default function TraitementsTab({
 
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Prix total prévu (DZD) *
+                  Prix total prévu (DZD) <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   type="number"
                   step="0.01"
+                  min="1"
                   required
                   value={newForm.prixTotal}
                   onChange={(e) =>
@@ -836,8 +923,17 @@ export default function TraitementsTab({
                     }))
                   }
                   placeholder="Ex: 15000"
-                  className="h-11 rounded-xl"
+                  className={`h-11 rounded-xl ${
+                    newForm.prixTotal && parseFloat(newForm.prixTotal) <= 0
+                      ? "border-rose-400 focus:ring-rose-400"
+                      : ""
+                  }`}
                 />
+                {(!newForm.prixTotal || parseFloat(newForm.prixTotal) <= 0) && (
+                  <p className="text-xs text-rose-500 mt-1">
+                    Le prix total est obligatoire (supérieur à 0 DZD).
+                  </p>
+                )}
               </div>
             </div>
 
@@ -886,8 +982,13 @@ export default function TraitementsTab({
               </Button>
               <Button
                 type="submit"
-                disabled={savingNew || !newForm.description.trim()}
-                className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-xl"
+                disabled={
+                  savingNew ||
+                  !newForm.description.trim() ||
+                  !newForm.prixTotal ||
+                  parseFloat(newForm.prixTotal) <= 0
+                }
+                className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingNew ? "Enregistrement..." : "Créer le traitement"}
               </Button>
@@ -1159,8 +1260,123 @@ export default function TraitementsTab({
           });
         }}
         onDeleteVersement={handleDeleteVersement}
+        onDeleteTraitement={(t) => {
+          setDeleteError(null);
+          setDeleteTarget(t);
+        }}
         onQuickStatusChange={handleQuickStatusChange}
       />
+
+      {/* ======================================================== */}
+      {/* 🗑️ MODAL SHADCN: CONFIRMATION SUPPRESSION DU TRAITEMENT */}
+      {/* ======================================================== */}
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(isOpen) => {
+          if (!isOpen && !deleting) {
+            setDeleteTarget(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <AlertDialogContent className="rounded-2xl max-w-md bg-white border border-slate-200 shadow-xl p-6">
+          <AlertDialogHeader className="space-y-3">
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-2xl bg-rose-100 text-rose-600 shrink-0 mt-0.5">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <AlertDialogTitle className="text-lg font-bold text-slate-900">
+                  Supprimer ce traitement ?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-slate-500 leading-relaxed">
+                  Êtes-vous sûr de vouloir supprimer définitivement le traitement{" "}
+                  <strong className="text-slate-800 font-semibold">
+                    &laquo;&nbsp;{deleteTarget?.description}&nbsp;&raquo;
+                  </strong>
+                  {deleteTarget?.dent ? ` (Dent ${deleteTarget.dent})` : ""} ?
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+
+          {/* Récapitulatif des données associées */}
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-2 mt-2">
+            <div className="flex justify-between items-center">
+              <span>Prix total :</span>
+              <span className="font-semibold text-slate-900">
+                {(Number(deleteTarget?.prixTotal) || 0).toLocaleString("fr-FR")} DZD
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span>Montant réglé :</span>
+              <span className="font-semibold text-emerald-700">
+                {(Number(deleteTarget?.totalPaye) || 0).toLocaleString("fr-FR")} DZD
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span>Séances liées :</span>
+              <span className="font-semibold text-slate-800">
+                {deleteTarget?.consultationsTraitement?.length || 0} séance(s)
+              </span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span>Versements liés :</span>
+              <span className="font-semibold text-slate-800">
+                {deleteTarget?.versements?.length || 0} versement(s)
+              </span>
+            </div>
+            <div className="pt-2 border-t border-slate-200 text-rose-600 text-[11px] font-medium flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>Cette action supprimera également les versements et liaisons de consultation associés.</span>
+            </div>
+          </div>
+
+          {/* Affichage d'erreur avec composant Alert Shadcn */}
+          {deleteError && (
+            <Alert variant="destructive" className="mt-3 text-xs bg-rose-50 border-rose-200 text-rose-900 rounded-xl">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <div>
+                <AlertTitle className="font-semibold text-rose-950 text-xs">Erreur de suppression</AlertTitle>
+                <AlertDescription className="text-rose-800 text-[11px] mt-0.5">{deleteError}</AlertDescription>
+              </div>
+            </Alert>
+          )}
+
+          <AlertDialogFooter className="mt-5 flex items-center justify-end gap-2.5">
+            <AlertDialogCancel
+              disabled={deleting}
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError(null);
+              }}
+              className="rounded-xl border-slate-200 text-slate-600 hover:bg-slate-100 text-sm font-medium"
+            >
+              Annuler
+            </AlertDialogCancel>
+
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={handleConfirmDeleteTraitement}
+              className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium shadow-sm text-sm flex items-center gap-2 disabled:opacity-60"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Suppression en cours...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4" />
+                  Supprimer définitivement
+                </>
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

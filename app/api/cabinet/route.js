@@ -12,6 +12,7 @@ const DEFAULT_CABINET_DATA = {
   cabinetName: "Cabinet Dentaire",
   cabinetNameAr: "عيادة طب الأسنان",
   numOrdre: "",
+  prixConsultation: 2000,
   address: "Rue Frères KAFI logts 38, 1er étage",
   addressAr: "شارع الإخوة كافي عقار 38 الطابق الأول",
   city: "El-Harrouch SKIKDA",
@@ -84,6 +85,10 @@ export async function PUT(req) {
         body.numOrdre !== undefined
           ? (typeof body.numOrdre === "string" ? body.numOrdre.trim() : String(body.numOrdre ?? ""))
           : (existing?.numOrdre ?? DEFAULT_CABINET_DATA.numOrdre),
+      prixConsultation:
+        body.prixConsultation !== undefined
+          ? (parseFloat(body.prixConsultation) || 0)
+          : (existing?.prixConsultation ?? DEFAULT_CABINET_DATA.prixConsultation),
       address:
         body.address !== undefined
           ? (typeof body.address === "string" ? body.address.trim() : body.address)

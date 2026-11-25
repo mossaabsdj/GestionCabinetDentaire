@@ -19,6 +19,8 @@ import {
   Calendar,
   Sparkles,
   DollarSign,
+  Wallet,
+  CreditCard,
   Receipt,
 } from "lucide-react";
 
@@ -226,8 +228,8 @@ export default function App() {
     { title: "Tableau de bord", url: "Accueill", icon: Home },
     { title: "Consulter", url: "Consulter", icon: Stethoscope },
     { title: "Patients", url: "Patients", icon: Users },
-    { title: "Finances", url: "Finance", icon: DollarSign },
-    { title: "Dépenses", url: "Depenses", icon: Receipt },
+    { title: "Finances", url: "Finance", icon: Wallet },
+    { title: "Dépenses", url: "Depenses", icon: CreditCard },
     { title: "Predifined", url: "Predifined", icon: FileText },
     { title: "Médicaments", url: "Medicament", icon: Pill },
     { title: "Bilans", url: "Bilans", icon: TestTube },

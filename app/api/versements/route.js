@@ -11,6 +11,8 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const patientId = searchParams.get("patientId");
     const traitementId = searchParams.get("traitementId");
+    const consultationId = searchParams.get("consultationId");
+    const typeParam = searchParams.get("type"); // "traitement" | "consultation" | "all"
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const q = searchParams.get("q")?.trim();
@@ -18,6 +20,13 @@ export async function GET(req) {
     const where = {};
     if (patientId) where.patientId = Number(patientId);
     if (traitementId) where.traitementId = Number(traitementId);
+    if (consultationId) where.consultationId = Number(consultationId);
+
+    if (typeParam === "traitement") {
+      where.traitementId = { not: null };
+    } else if (typeParam === "consultation") {
+      where.consultationId = { not: null };
+    }
 
     if (startDateParam || endDateParam) {
       where.date = {};
@@ -37,6 +46,7 @@ export async function GET(req) {
       where.OR = [
         { patient: { nom: { contains: q, mode: "insensitive" } } },
         { traitement: { description: { contains: q, mode: "insensitive" } } },
+        { consultation: { motifDeConsultation: { contains: q, mode: "insensitive" } } },
         { note: { contains: q, mode: "insensitive" } },
       ];
     }
@@ -53,6 +63,14 @@ export async function GET(req) {
             dent: true,
             prixTotal: true,
             statut: true,
+          },
+        },
+        consultation: {
+          select: {
+            id: true,
+            createdAt: true,
+            motifDeConsultation: true,
+            prix: true,
           },
         },
       },
@@ -74,7 +92,7 @@ export async function GET(req) {
 export async function POST(req) {
   try {
     const body = await req.json();
-    const { patientId, traitementId, montant, note, date } = body;
+    const { patientId, traitementId, consultationId, montant, note, date } = body;
 
     if (!patientId) {
       return NextResponse.json(
@@ -102,7 +120,52 @@ export async function POST(req) {
       );
     }
 
-    // If linked to treatment, validate ownership & remaining amount
+    // 1. If linked to consultation (consultation payment)
+    let consultation = null;
+    if (consultationId) {
+      consultation = await prisma.consultation.findUnique({
+        where: { id: Number(consultationId) },
+        include: { paiements: true },
+      });
+
+      if (!consultation) {
+        return NextResponse.json(
+          { error: "Consultation introuvable" },
+          { status: 404 }
+        );
+      }
+
+      if (consultation.patientId !== Number(patientId)) {
+        return NextResponse.json(
+          {
+            error:
+              "Cette consultation n'appartient pas au patient sélectionné. Impossible d'associer le paiement.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const dejaPaye = (consultation.paiements || []).reduce(
+        (acc, v) => acc + (Number(v.montant) || 0),
+        0
+      );
+      const reste = Math.max(0, (consultation.prix || 0) - dejaPaye);
+
+      if (parsedMontant > reste + 0.001) {
+        return NextResponse.json(
+          {
+            error: `Le montant (${parsedMontant.toLocaleString(
+              "fr-FR"
+            )} DZD) dépasse le reste à payer pour cette consultation (${reste.toLocaleString(
+              "fr-FR"
+            )} DZD)`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    // 2. If linked to treatment, validate ownership & remaining amount
     let traitement = null;
     if (traitementId) {
       traitement = await prisma.traitement.findUnique({
@@ -155,6 +218,7 @@ export async function POST(req) {
         data: {
           patientId: Number(patientId),
           traitementId: traitementId ? Number(traitementId) : null,
+          consultationId: consultationId ? Number(consultationId) : null,
           montant: parsedMontant,
           note: note?.trim() || null,
           date: date ? new Date(date) : new Date(),
@@ -168,6 +232,14 @@ export async function POST(req) {
               dent: true,
               prixTotal: true,
               statut: true,
+            },
+          },
+          consultation: {
+            select: {
+              id: true,
+              createdAt: true,
+              motifDeConsultation: true,
+              prix: true,
             },
           },
         },
@@ -202,6 +274,21 @@ export async function PUT(req) {
       );
     }
 
+    const existing = await prisma.paiement.findUnique({
+      where: { id: idNum },
+      include: {
+        traitement: { include: { versements: true } },
+        consultation: { include: { paiements: true } },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Versement introuvable" },
+        { status: 404 }
+      );
+    }
+
     const updateData = {};
     if (montant !== undefined) {
       const parsed = parseFloat(montant);
@@ -211,6 +298,35 @@ export async function PUT(req) {
           { status: 400 }
         );
       }
+
+      if (existing.traitement) {
+        const otherPayments = (existing.traitement.versements || [])
+          .filter((v) => v.id !== idNum)
+          .reduce((sum, v) => sum + (Number(v.montant) || 0), 0);
+        const maxAllowed = Math.max(0, (existing.traitement.prixTotal || 0) - otherPayments);
+        if (parsed > maxAllowed + 0.001) {
+          return NextResponse.json(
+            {
+              error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour ce traitement (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
+            },
+            { status: 400 }
+          );
+        }
+      } else if (existing.consultation) {
+        const otherPayments = (existing.consultation.paiements || [])
+          .filter((p) => p.id !== idNum)
+          .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+        const maxAllowed = Math.max(0, (existing.consultation.prix || 0) - otherPayments);
+        if (parsed > maxAllowed + 0.001) {
+          return NextResponse.json(
+            {
+              error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour cette consultation (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+
       updateData.montant = parsed;
     }
 
@@ -237,6 +353,14 @@ export async function PUT(req) {
             dent: true,
             prixTotal: true,
             statut: true,
+          },
+        },
+        consultation: {
+          select: {
+            id: true,
+            createdAt: true,
+            motifDeConsultation: true,
+            prix: true,
           },
         },
       },

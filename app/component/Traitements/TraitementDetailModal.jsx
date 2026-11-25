@@ -75,6 +75,7 @@ export default function TraitementDetailModal({
   traitement,
   onContinue,
   onEdit,
+  onDeleteTraitement,
   onUpdated,
   onDeleteVersement,
   onAddVersement,
@@ -290,16 +291,32 @@ export default function TraitementDetailModal({
               </DialogDescription>
             </div>
 
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={handleEditClick}
-              className="shrink-0 border-[var(--color-300)] text-[var(--color-700)] hover:bg-[var(--color-50)] inline-flex items-center gap-1.5"
-            >
-              <Edit3 size={14} />
-              {isEditing ? "Fermer l'édition" : "Modifier"}
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              {onDeleteTraitement && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onDeleteTraitement(currentTraitement)}
+                  className="border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 inline-flex items-center gap-1.5 rounded-xl text-xs transition-colors"
+                  title="Supprimer ce traitement"
+                >
+                  <Trash2 size={14} />
+                  Supprimer
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleEditClick}
+                className="border-[var(--color-300)] text-[var(--color-700)] hover:bg-[var(--color-50)] inline-flex items-center gap-1.5 rounded-xl text-xs"
+              >
+                <Edit3 size={14} />
+                {isEditing ? "Fermer l'édition" : "Modifier"}
+              </Button>
+            </div>
           </div>
         </DialogHeader>
 

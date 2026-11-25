@@ -65,6 +65,8 @@ model Consultation {
   patientId                 Int
   patient                   Patient                  @relation(fields: [patientId], references: [id], onDelete: Cascade)
   note                      String?
+  prix                      Float                    @default(0)
+  paiements                 Paiement[]
   radios                    Radio[]
   bilansFiles               BilanFile[]
   ordonnance                Ordonnance?
@@ -259,15 +261,17 @@ model ConsultationTraitement {
 // ====================
 
 model Paiement {
-  id           Int         @id @default(autoincrement())
-  patientId    Int
-  patient      Patient     @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  traitementId Int?
-  traitement   Traitement? @relation("TraitementVersements", fields: [traitementId], references: [id], onDelete: SetNull)
-  montant      Float
-  date         DateTime    @default(now())
-  note         String?
-  createdAt    DateTime    @default(now())
+  id             Int           @id @default(autoincrement())
+  patientId      Int
+  patient        Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultationId Int?
+  consultation   Consultation? @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  traitementId   Int?
+  traitement     Traitement?   @relation("TraitementVersements", fields: [traitementId], references: [id], onDelete: SetNull)
+  montant        Float
+  date           DateTime      @default(now())
+  note           String?
+  createdAt      DateTime      @default(now())
 }
 
 // ====================
@@ -331,7 +335,8 @@ model Cabinet {
   specialtyAr   String?  @default("جراحة و طب الأسنان")
   cabinetName   String?  @default("Cabinet Dentaire")
   cabinetNameAr String?  @default("عيادة طب الأسنان")
-  numOrdre      String?  @default("")
+  numOrdre         String?  @default("")
+  prixConsultation Float?   @default(2000)
   address       String?  @default("Rue Frères KAFI logts 38, 1er étage")
   addressAr     String?  @default("شارع الإخوة كافي عقار 38 الطابق الأول")
   city          String?  @default("El-Harrouch SKIKDA")

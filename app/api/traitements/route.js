@@ -182,10 +182,21 @@ export async function POST(req) {
       );
     }
 
-    const parsedPrixTotal = parseFloat(prixTotal);
-    if (isNaN(parsedPrixTotal) || parsedPrixTotal < 0) {
+    if (
+      prixTotal === undefined ||
+      prixTotal === null ||
+      String(prixTotal).trim() === ""
+    ) {
       return NextResponse.json(
-        { error: "Le prix total doit être un montant positif ou nul" },
+        { error: "Le prix total du traitement est obligatoire" },
+        { status: 400 }
+      );
+    }
+
+    const parsedPrixTotal = parseFloat(prixTotal);
+    if (isNaN(parsedPrixTotal) || parsedPrixTotal <= 0) {
+      return NextResponse.json(
+        { error: "Le prix total doit être un montant supérieur à 0 DZD" },
         { status: 400 }
       );
     }
@@ -403,8 +414,40 @@ export async function DELETE(req) {
       );
     }
 
-    await prisma.traitement.delete({
-      where: { id: Number(id) },
+    const traitementId = Number(id);
+
+    const existing = await prisma.traitement.findUnique({
+      where: { id: traitementId },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Traitement introuvable" },
+        { status: 404 }
+      );
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // 1. Detach RendezVous
+      await tx.rendezVous.updateMany({
+        where: { traitementId },
+        data: { traitementId: null },
+      });
+
+      // 2. Delete versements linked directly to this treatment
+      await tx.paiement.deleteMany({
+        where: { traitementId },
+      });
+
+      // 3. Delete consultation links
+      await tx.consultationTraitement.deleteMany({
+        where: { traitementId },
+      });
+
+      // 4. Delete the traitement
+      await tx.traitement.delete({
+        where: { id: traitementId },
+      });
     });
 
     return NextResponse.json({
@@ -413,7 +456,7 @@ export async function DELETE(req) {
   } catch (error) {
     console.error("DELETE /api/traitements error:", error);
     return NextResponse.json(
-      { error: "Erreur lors de la suppression du traitement" },
+      { error: error?.message || "Erreur lors de la suppression du traitement" },
       { status: 500 }
     );
   }

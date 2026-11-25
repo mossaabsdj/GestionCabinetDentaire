@@ -30,6 +30,12 @@ import {
   Pill,
   FlaskConical,
   Loader2,
+  Trash2,
+  Save,
+  CalendarPlus,
+  Banknote,
+  AlertCircle,
+  X,
 } from "lucide-react";
 import { printOrdonnance, printBilan, printJustification } from "@/lib/printer";
 
@@ -120,6 +126,100 @@ export default function PatientDashboard() {
   const [time, setTime] = useState(
     new Date().toTimeString().slice(0, 5), // "HH:MM"
   );
+
+  // Versement states in save modal: individual payments for each treatment
+  const [treatmentPayments, setTreatmentPayments] = useState({});
+  // Consultation price and versement when consultation has no treatments
+  const [consultationPrice, setConsultationPrice] = useState("2000");
+  const [defaultConsultationPrice, setDefaultConsultationPrice] = useState(2000);
+  const [generalVersementMontant, setGeneralVersementMontant] = useState("");
+  const [generalVersementNote, setGeneralVersementNote] = useState("Espèces");
+  const [modalVersementTraitementId, setModalVersementTraitementId] = useState("");
+
+  // Load default consultation price from cabinet settings
+  useEffect(() => {
+    async function fetchCabinetDefaults() {
+      try {
+        const res = await fetch("/api/cabinet");
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.prixConsultation !== undefined) {
+            const p = Number(data.prixConsultation) || 2000;
+            setDefaultConsultationPrice(p);
+            setConsultationPrice(String(p));
+          }
+        }
+      } catch (err) {
+        console.error("Erreur chargement tarif cabinet:", err);
+      }
+    }
+    fetchCabinetDefaults();
+  }, []);
+
+  // RendezVous state in save modal
+  const [showRdvSection, setShowRdvSection] = useState(false);
+  const [rdvDate, setRdvDate] = useState("");
+  const [rdvTime, setRdvTime] = useState("09:00");
+  const [rdvDescription, setRdvDescription] = useState("Prochaine séance de soin");
+const [pricingOpen, setPricingOpen] = useState(false);
+  // Traitements in save modal
+  const consultationTreatments = useMemo(() => {
+    return Array.isArray(NewConsultationData?.traitements)
+      ? NewConsultationData.traitements
+      : [];
+  }, [NewConsultationData]);
+
+  // Per-treatment validation for payments
+  const paymentValidationErrors = useMemo(() => {
+    const errors = {};
+    if (consultationTreatments.length === 0) {
+      const cPrice = parseFloat(consultationPrice);
+      const val = parseFloat(generalVersementMontant);
+      if (isNaN(cPrice) || cPrice < 0) {
+        errors["consultationPrice"] = "Le tarif de consultation doit être supérieur ou égal à 0.";
+      }
+      if (!isNaN(val) && val < 0) {
+        errors["general"] = "Le montant versé ne peut pas être négatif.";
+      }
+      if (!isNaN(val) && !isNaN(cPrice) && val > cPrice + 0.001) {
+        errors["general"] = `Le versement (${val.toLocaleString()} DZD) ne peut pas dépasser le tarif de la consultation (${cPrice.toLocaleString()} DZD).`;
+      }
+      return errors;
+    }
+
+    consultationTreatments.forEach((t, idx) => {
+      const key = String(t.traitementId || idx);
+      const val = parseFloat(treatmentPayments[key]?.montant);
+      if (!isNaN(val)) {
+        if (val < 0) {
+          errors[key] = "Le montant ne peut pas être négatif.";
+        } else if (val > 0) {
+          const reste =
+            Number(t.resteAPayer !== undefined ? t.resteAPayer : t.prixTotal) || 0;
+          if (val > reste + 0.001) {
+            errors[key] = `Le montant (${val.toLocaleString()} DZD) dépasse le reste à payer (${reste.toLocaleString()} DZD).`;
+          }
+        }
+      }
+    });
+
+    return errors;
+  }, [consultationTreatments, treatmentPayments, generalVersementMontant, consultationPrice]);
+
+  const hasPaymentError = Object.keys(paymentValidationErrors).length > 0;
+
+  // Total payments sum
+  const totalConsultationPayments = useMemo(() => {
+    if (consultationTreatments.length === 0) {
+      const val = parseFloat(generalVersementMontant);
+      return !isNaN(val) && val > 0 ? val : 0;
+    }
+    return consultationTreatments.reduce((sum, t, idx) => {
+      const key = String(t.traitementId || idx);
+      const val = parseFloat(treatmentPayments[key]?.montant);
+      return sum + (!isNaN(val) && val > 0 ? val : 0);
+    }, 0);
+  }, [consultationTreatments, treatmentPayments, generalVersementMontant]);
   const [config, setConfig] = useState({
     title: "Payment Successful!",
     description:
@@ -280,6 +380,10 @@ export default function PatientDashboard() {
               : null,
           rendezVousDate: formData.rendezVousDate || null,
           rendezVousDescription: formData.rendezVousDescription?.trim() || null,
+
+          // 💰 Prix et Versement de la consultation
+          prix: formData.prix !== undefined ? formData.prix : undefined,
+          versement: formData.versement !== undefined ? formData.versement : undefined,
 
           // ✅ Radios
           radios: formData.radios || [],
@@ -532,9 +636,76 @@ export default function PatientDashboard() {
   // 💾 Enregistrer la consultation depuis la modal (Step 1 -> Step 2)
   const handleConfirmSaveConsultation = async () => {
     if (!date || !time) return;
+    if (hasPaymentError) return;
     setSavingConsultation(true);
     try {
-      const consultation = await addConsultation(NewConsultationData);
+      const payload = { ...NewConsultationData };
+
+      // 1. Versements: Traitements vs Consultation
+      if (Array.isArray(payload.traitements) && payload.traitements.length > 0) {
+        payload.prix = 0;
+        payload.traitements = payload.traitements.map((t, idx) => {
+          const key = String(t.traitementId || idx);
+          const pData = treatmentPayments[key];
+          const parsedMontant = parseFloat(pData?.montant);
+
+          if (!isNaN(parsedMontant) && parsedMontant > 0) {
+            return {
+              ...t,
+              versement: {
+                montant: parsedMontant,
+                note:
+                  pData?.note?.trim() ||
+                  `Séance soin - ${t.description || ""}`.trim(),
+                date: new Date(`${date}T${time}:00`).toISOString(),
+              },
+            };
+          }
+          return {
+            ...t,
+            versement: null,
+          };
+        });
+        payload.versement = null;
+      } else {
+        // Consultation sans traitement : enregistrement du tarif et versement direct
+        const parsedPrice = parseFloat(consultationPrice);
+        payload.prix =
+          !isNaN(parsedPrice) && parsedPrice >= 0
+            ? parsedPrice
+            : defaultConsultationPrice || 2000;
+        const parsedMontant = parseFloat(generalVersementMontant);
+        if (!isNaN(parsedMontant) && parsedMontant > 0) {
+          payload.versement = {
+            montant: parsedMontant,
+            note: generalVersementNote.trim() || "Paiement consultation",
+            date: new Date(`${date}T${time}:00`).toISOString(),
+          };
+        } else {
+          payload.versement = null;
+        }
+      }
+
+      // 2. Prochain Rendez-vous
+      if (showRdvSection && rdvDate) {
+        const rdvDateTimeStr = rdvTime
+          ? `${rdvDate}T${rdvTime}:00`
+          : `${rdvDate}T09:00:00`;
+        const rdvDateTime = new Date(rdvDateTimeStr);
+        if (!isNaN(rdvDateTime.getTime())) {
+          payload.rendezVousDate = rdvDateTime.toISOString();
+          payload.rendezVousDescription =
+            rdvDescription?.trim() || "Prochaine séance de soin";
+          if (modalVersementTraitementId && modalVersementTraitementId !== "all" && modalVersementTraitementId !== "") {
+            payload.rendezVousTraitementId = Number(modalVersementTraitementId);
+          }
+        }
+      } else if (!showRdvSection) {
+        payload.rendezVousDate = null;
+        payload.rendezVousDescription = null;
+      }
+
+      const consultation = await addConsultation(payload);
       if (!consultation) {
         setDataTimeModel(false);
         return;
@@ -580,6 +751,10 @@ export default function PatientDashboard() {
         setDataTimeModel(false);
         setNewConsultationData(null);
         setPostSaveData(null);
+        setTreatmentPayments({});
+        setGeneralVersementMontant("");
+        setGeneralVersementNote("Espèces");
+        setShowRdvSection(false);
         setselectedtab("Informations Patient");
       }
     } catch (err) {
@@ -591,11 +766,19 @@ export default function PatientDashboard() {
 
   // Fermer la modal de consultation
   const handleCloseConsultationModal = () => {
+    const wasSaved = Boolean(postSaveData);
     setDataTimeModel(false);
     setPostSaveData(null);
     setNewConsultationData(null);
     setSavingConsultation(false);
-    setselectedtab("Informations Patient");
+    setTreatmentPayments({});
+    setGeneralVersementMontant("");
+    setGeneralVersementNote("Espèces");
+    setShowRdvSection(false);
+    setRdvDate("");
+    if (wasSaved) {
+      setselectedtab("Informations Patient");
+    }
   };
 
   const handleSaveConsultation = () => {};
@@ -604,9 +787,45 @@ export default function PatientDashboard() {
     setTime(new Date().toTimeString().slice(0, 5));
     setPostSaveData(null);
     setSavingConsultation(false);
-    setDataTimeModel(true);
 
-    //await addConsultation(data);
+    // Initialiser les versements individuels pour chaque soin sélectionné
+    const initialPayments = {};
+    const trList = data?.traitements || [];
+    trList.forEach((tr, idx) => {
+      const key = String(tr.traitementId || idx);
+      initialPayments[key] = {
+        montant: "",
+        note: "Espèces",
+      };
+    });
+    setTreatmentPayments(initialPayments);
+    const defaultPrice = String(defaultConsultationPrice || 2000);
+    setConsultationPrice(defaultPrice);
+    // Payé par défaut (uniquement pour une consultation sans soin)
+    setGeneralVersementMontant(trList.length > 0 ? "" : defaultPrice);
+    setGeneralVersementNote("Espèces");
+    setModalVersementTraitementId(trList.length > 0 ? String(trList[0].traitementId || 0) : "");
+
+    // Initial RDV state
+    if (data?.rendezVousDate) {
+      setShowRdvSection(true);
+      const d = new Date(data.rendezVousDate);
+      if (!isNaN(d.getTime())) {
+        setRdvDate(d.toISOString().split("T")[0]);
+        setRdvTime(d.toTimeString().slice(0, 5));
+      } else {
+        setRdvDate("");
+        setRdvTime("09:00");
+      }
+      setRdvDescription(data.rendezVousDescription || "Prochaine séance de soin");
+    } else {
+      setShowRdvSection(false);
+      setRdvDate("");
+      setRdvTime("09:00");
+      setRdvDescription("Prochaine séance de soin");
+    }
+
+    setDataTimeModel(true);
   }
 
   useEffect(() => {
@@ -1095,18 +1314,20 @@ export default function PatientDashboard() {
       </motion.div>
       {/* Main Content */}
       <div className="flex-1 ml-65 p-6 px-0 pr-2 overflow-auto">
-        {/* Keyboard shortcut hint button */}
-        <motion.button
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-          onClick={() => setShowShortcuts(true)}
-          className="fixed bottom-6 right-6 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-full p-4 shadow-lg z-40"
-          title="Raccourcis clavier (Ctrl+/)"
-        >
-          <Keyboard size={24} />
-        </motion.button>
+        {/* Keyboard shortcut hint button (hidden in Nouvelle Consultation where floating Save button is displayed) */}
+        {selectedtab !== "+ Nouvelle Consultation" && (
+          <motion.button
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            onClick={() => setShowShortcuts(true)}
+            className="fixed bottom-6 right-6 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-full p-4 shadow-lg z-40"
+            title="Raccourcis clavier (Ctrl+/)"
+          >
+            <Keyboard size={24} />
+          </motion.button>
+        )}
 
         {/* Header */}
         <motion.div
@@ -1899,214 +2120,636 @@ export default function PatientDashboard() {
           }
         }}
       >
-        <DialogContent className="sm:max-w-xl w-full rounded-2xl">
-          {!postSaveData ? (
-            <>
-              <DialogHeader>
-                <DialogTitle className="text-2xl font-semibold text-slate-900">
-                  Programmer une consultation
-                </DialogTitle>
-                <DialogDescription className="text-base text-slate-500">
-                  Choisissez la date et l&rsquo;heure de cette consultation
-                  avant de l&rsquo;enregistrer.
-                </DialogDescription>
-              </DialogHeader>
+      <DialogContent className="sm:max-w-2xl w-full rounded-2xl max-h-[92vh] overflow-y-auto">
+  {!postSaveData ? (
+    <>
+      <DialogHeader>
+        <DialogTitle className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--color-50)] text-[var(--color-600)]">
+            <Save className="w-5 h-5" />
+          </div>
+          Enregistrer la consultation
+        </DialogTitle>
+      </DialogHeader>
 
-              <div className="mt-6 space-y-5">
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  {/* Date */}
-                  <label className="flex flex-col gap-1.5 text-base">
-                    <span className="font-medium text-slate-700">Date</span>
-                    <input
-                      type="date"
-                      disabled={savingConsultation}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-base shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-500)] focus:border-[var(--color-500)] transition-all disabled:opacity-60"
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
-                  </label>
+      <div className="mt-5 space-y-4">
+        {/* Date & Heure    <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-2.5">
+            Date & Heure de la consultation
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-slate-700 flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-slate-400" /> Date
+              </span>
+              <input
+                type="date"
+                disabled={savingConsultation}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-500)] focus:border-[var(--color-500)] transition-all disabled:opacity-60"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </label>
 
-                  {/* Time */}
-                  <label className="flex flex-col gap-1.5 text-base">
-                    <span className="font-medium text-slate-700">Heure</span>
-                    <input
-                      type="time"
-                      disabled={savingConsultation}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 text-base shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-500)] focus:border-[var(--color-500)] transition-all disabled:opacity-60"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                    />
-                  </label>
-                </div>
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-slate-700 flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-slate-400" /> Heure
+              </span>
+              <input
+                type="time"
+                disabled={savingConsultation}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-500)] focus:border-[var(--color-500)] transition-all disabled:opacity-60"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </label>
+          </div>
+        </div>*/}
 
-                <p className="text-sm text-slate-500">
-                  Assurez-vous que la date et l&rsquo;heure sont correctes. Vous
-                  pourrez modifier cette consultation plus tard si nécessaire.
-                </p>
+        {/* Versements de séance */}
+        <div className="p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/25 space-y-3">
+          <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+            <Banknote className="w-4 h-4 text-emerald-600" />
+            Versements de séance
+            {consultationTreatments.length > 0 && (
+              <span className="ml-1 text-[11px] font-medium text-emerald-700">
+                ({consultationTreatments.length} soin{consultationTreatments.length > 1 ? "s" : ""})
+              </span>
+            )}
+          </span>
+
+          {consultationTreatments.length > 0 ? (
+            <div className="space-y-2.5">
+              {consultationTreatments.map((t, idx) => {
+                const key = String(t.traitementId || idx);
+                const paymentData = treatmentPayments[key] || { montant: "", note: "Espèces" };
+                const prixTotal = Number(t.prixTotal) || 0;
+                const reste =
+                  Number(t.resteAPayer !== undefined ? t.resteAPayer : prixTotal) || 0;
+                const errorMsg = paymentValidationErrors[key];
+
+                // Montant saisi + statut (couleur du bouton)
+                const montant = Number(paymentData.montant) || 0;
+                const status = montant <= 0 ? "red" : montant >= reste ? "green" : "yellow";
+                const btnTone = {
+                  red: "bg-rose-500 hover:bg-rose-600",
+                  yellow: "bg-amber-500 hover:bg-amber-600",
+                  green: "bg-emerald-600 hover:bg-emerald-700",
+                }[status];
+
+                const setPay = (patch) =>
+                  setTreatmentPayments((prev) => ({
+                    ...prev,
+                    [key]: { montant: "", note: "Espèces", ...(prev[key] || {}), ...patch },
+                  }));
+
+                return (
+                  <div
+                    key={key}
+                    className="p-3 rounded-xl border border-emerald-200/80 bg-white space-y-2"
+                  >
+                    {/* Soin + total + reste */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--color-100)] text-[var(--color-800)] text-xs font-bold shrink-0">
+                          {t.dent ? `Dent ${t.dent}` : `Soin #${idx + 1}`}
+                        </span>
+                        <span className="text-sm font-semibold text-slate-800 truncate">
+                          {t.description || t.acteRealise || `Soin #${idx + 1}`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs whitespace-nowrap">
+                        <span className="text-slate-500">
+                          Total :{" "}
+                          <strong className="text-slate-800">{prixTotal.toLocaleString()} DZD</strong>
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-500">
+                          Reste :{" "}
+                          <strong className="text-emerald-700">{reste.toLocaleString()} DZD</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {reste > 0 ? (
+                      <>
+                        {/* Montant + bouton coloré */}
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <input
+                              type="number"
+                              min="0"
+                              max={reste}
+                              step="any"
+                              placeholder="0"
+                              disabled={savingConsultation}
+                              value={paymentData.montant}
+                              onChange={(e) => setPay({ montant: e.target.value })}
+                              className={`w-full px-3 py-2 pr-12 rounded-lg border bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                                errorMsg
+                                  ? "border-rose-400 focus:ring-rose-400"
+                                  : "border-slate-200 focus:ring-emerald-500"
+                              }`}
+                            />
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                              DZD
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={savingConsultation}
+                            onClick={() => setPay({ montant: String(reste) })}
+                            className={`px-3.5 py-2 rounded-lg text-sm font-semibold text-white whitespace-nowrap transition-colors disabled:opacity-60 ${btnTone}`}
+                          >
+                            {status === "green" ? "✓ Soldé" : "Tout payer"}
+                          </button>
+                        </div>
+
+                        {/* Pourcentages */}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-400 mr-0.5">Rapide :</span>
+                          {[25, 50, 75].map((p) => {
+                            const val = Math.round((reste * p) / 100);
+                            const active = montant > 0 && montant === val;
+                            return (
+                              <button
+                                key={p}
+                                type="button"
+                                disabled={savingConsultation}
+                                onClick={() => setPay({ montant: String(val) })}
+                                className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors disabled:opacity-60 ${
+                                  active
+                                    ? "bg-amber-100 border-amber-400 text-amber-800"
+                                    : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
+                              >
+                                {p}%
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm font-semibold">
+                        ✓ Déjà soldé
+                      </div>
+                    )}
+
+
+
+                    {errorMsg && (
+                      <div className="flex items-center gap-1.5 p-2 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-600" />
+                        <span>{errorMsg}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* Total */}
+              <div className="px-3 py-2.5 rounded-xl bg-emerald-100/60 border border-emerald-300/80 flex items-center justify-between text-sm">
+                <span className="text-emerald-900 font-medium">Total versé aujourd&apos;hui</span>
+                <span className="font-bold text-emerald-950">
+                  {totalConsultationPayments.toLocaleString()} DZD
+                </span>
               </div>
+            </div>
+          ) : (
+            /* Consultation sans soin associé -> Règlement de la consultation */
+            (() => {
+              const priceNum = parseFloat(consultationPrice) || 0;
+              const versNum = parseFloat(generalVersementMontant) || 0;
+              const remaining = Math.max(0, priceNum - versNum);
+              const isFree = priceNum === 0;
+              const isPaid = !isFree && versNum >= priceNum;
+              const isPartial = !isFree && versNum > 0 && !isPaid;
 
-              <DialogFooter className="mt-6 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={handleCloseConsultationModal}
-                  disabled={savingConsultation}
-                  className="px-5 py-2.5 text-base rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-60"
-                >
-                  Annuler
-                </button>
+              const hasErr =
+                !!paymentValidationErrors["consultationPrice"] ||
+                !!paymentValidationErrors["general"];
+              const panelOpen = pricingOpen || hasErr;
 
-                <button
-                  type="button"
-                  onClick={handleConfirmSaveConsultation}
-                  disabled={!date || !time || savingConsultation}
-                  className="px-5 py-2.5 text-base rounded-xl bg-[var(--color-600)] text-white font-medium shadow-sm hover:bg-[var(--color-700)] disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
-                >
-                  {savingConsultation ? (
-                    <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                      Enregistrement en cours...
-                    </>
-                  ) : (
-                    "Enregistrer la consultation"
+              const btnTone = isFree
+                ? "bg-slate-500 hover:bg-slate-600 border-slate-600 text-white"
+                : isPaid
+                  ? "bg-emerald-600 hover:bg-emerald-700 border-emerald-700 text-white"
+                  : isPartial
+                    ? "bg-amber-500 hover:bg-amber-600 border-amber-600 text-white"
+                    : "bg-rose-500 hover:bg-rose-600 border-rose-600 text-white";
+
+              const btnLabel = isFree
+                ? "Gratuit · 0 DZD"
+                : isPaid
+                  ? `Payé · ${priceNum.toLocaleString("fr-FR")} DZD`
+                  : isPartial
+                    ? `Versement ${versNum.toLocaleString("fr-FR")} / ${priceNum.toLocaleString("fr-FR")} DZD · reste ${remaining.toLocaleString("fr-FR")}`
+                    : `Impayé (crédit) · ${priceNum.toLocaleString("fr-FR")} DZD`;
+
+              return (
+                <div className="space-y-3">
+                  {/* Rappel : consultation simple */}
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                    <Stethoscope className="w-3.5 h-3.5 text-slate-400" />
+                    <span>
+                      Consultation simple (sans acte dentaire) · Tarif standard :{" "}
+                      {defaultConsultationPrice.toLocaleString("fr-FR")} DZD
+                    </span>
+                  </div>
+
+                  {/* Bouton principal (couleur selon le statut) */}
+                  <button
+                    type="button"
+                    onClick={() => setPricingOpen((o) => !o)}
+                    disabled={savingConsultation}
+                    className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border shadow-sm transition-colors cursor-pointer disabled:opacity-60 ${btnTone}`}
+                  >
+                    <span className="flex items-center gap-2.5 text-sm font-bold text-left">
+                      <span className="w-6 h-6 rounded-full bg-white/25 flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </span>
+                      {btnLabel}
+                    </span>
+                    <span className="text-xs font-medium opacity-90 underline underline-offset-2 shrink-0">
+                      {panelOpen ? "Fermer" : "Modifier"}
+                    </span>
+                  </button>
+
+                  {/* Panneau de modification (au clic) */}
+                  {panelOpen && (
+                    <div className="bg-gradient-to-br from-amber-50/50 via-white to-slate-50 p-4 rounded-2xl border border-amber-200/80 shadow-sm">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Prix de la consultation */}
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="consultation-price"
+                            className="text-xs font-semibold text-slate-700 flex items-center justify-between"
+                          >
+                            <span>Prix de la consultation (DZD) *</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const d = String(defaultConsultationPrice || 2000);
+                                if (generalVersementMontant === consultationPrice) {
+                                  setGeneralVersementMontant(d);
+                                }
+                                setConsultationPrice(d);
+                              }}
+                              className="text-[11px] font-normal text-[var(--color-600)] hover:underline"
+                            >
+                              Rétablir ({defaultConsultationPrice} DZD)
+                            </button>
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="consultation-price"
+                              type="number"
+                              min="0"
+                              step="any"
+                              placeholder="Ex: 2000"
+                              disabled={savingConsultation}
+                              value={consultationPrice}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                // le versement suit le prix tant qu'il est « entièrement payé »
+                                if (generalVersementMontant === consultationPrice) {
+                                  setGeneralVersementMontant(val);
+                                }
+                                setConsultationPrice(val);
+                              }}
+                              className={`w-full px-3.5 py-2.5 pr-12 text-sm font-semibold rounded-xl border bg-white text-slate-900 focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                                paymentValidationErrors["consultationPrice"]
+                                  ? "border-rose-400 focus:ring-rose-400"
+                                  : "border-slate-300 focus:ring-[var(--color-500)]"
+                              }`}
+                            />
+                            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                              DZD
+                            </span>
+                          </div>
+                          {paymentValidationErrors["consultationPrice"] && (
+                            <span className="text-xs text-rose-600 font-medium">
+                              {paymentValidationErrors["consultationPrice"]}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Versement */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <label
+                              htmlFor="general-versement"
+                              className="text-xs font-semibold text-slate-700"
+                            >
+                              Versement (DZD)
+                            </label>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={savingConsultation}
+                                onClick={() => setGeneralVersementMontant(String(priceNum))}
+                                className="text-[11px] font-semibold text-blue-600 hover:underline disabled:opacity-60"
+                              >
+                                100%
+                              </button>
+                              <span className="text-slate-300 text-[11px]">|</span>
+                              <button
+                                type="button"
+                                disabled={savingConsultation}
+                                onClick={() =>
+                                  setGeneralVersementMontant(String(Math.round(priceNum / 2)))
+                                }
+                                className="text-[11px] font-semibold text-blue-600 hover:underline disabled:opacity-60"
+                              >
+                                50%
+                              </button>
+                            </div>
+                          </div>
+                          <div className="relative">
+                            <input
+                              id="general-versement"
+                              type="number"
+                              min="0"
+                              step="any"
+                              placeholder="0 (Laisser vide si non payé / crédit)"
+                              disabled={savingConsultation}
+                              value={generalVersementMontant}
+                              onChange={(e) => setGeneralVersementMontant(e.target.value)}
+                              className={`w-full px-3.5 py-2.5 pr-12 text-sm font-semibold rounded-xl border bg-white text-emerald-900 focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                                paymentValidationErrors["general"]
+                                  ? "border-rose-400 focus:ring-rose-400"
+                                  : "border-emerald-300 focus:ring-emerald-500"
+                              }`}
+                            />
+                            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600 pointer-events-none">
+                              DZD
+                            </span>
+                          </div>
+                          {paymentValidationErrors["general"] && (
+                            <span className="text-xs text-rose-600 font-medium">
+                              {paymentValidationErrors["general"]}
+                            </span>
+                          )}
+                        </div>
+
+
+
+                        {/* Reste à payer + option crédit */}
+                        <div className="md:col-span-2 flex items-center justify-between p-3 bg-white rounded-xl border border-slate-200 text-xs">
+                          <span className="text-slate-600 font-medium">
+                            Reste dû au cabinet :{" "}
+                            <span
+                              className={`font-bold ${
+                                remaining === 0 ? "text-emerald-600" : "text-amber-600"
+                              }`}
+                            >
+                              {remaining.toLocaleString("fr-FR")} DZD
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={savingConsultation}
+                            onClick={() => setGeneralVersementMontant("")}
+                            className="font-semibold text-blue-600 hover:underline disabled:opacity-60"
+                          >
+                            Pas de versement (crédit)
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   )}
-                </button>
-              </DialogFooter>
+                </div>
+              );
+            })()
+          )}
+        </div>
+
+        {/* Prochain rendez-vous */}
+        {!showRdvSection ? (
+          <button
+            type="button"
+            onClick={() => {
+              setShowRdvSection(true);
+              if (!rdvDate) {
+                const nextWeek = new Date();
+                nextWeek.setDate(nextWeek.getDate() + 7);
+                setRdvDate(nextWeek.toISOString().slice(0, 10));
+              }
+            }}
+            className="w-full py-2.5 px-4 rounded-xl border border-dashed border-[var(--color-300)] text-[var(--color-700)] bg-[var(--color-50)]/40 hover:bg-[var(--color-50)] transition-colors flex items-center justify-center gap-2 text-sm font-medium"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            Ajouter un prochain rendez-vous
+          </button>
+        ) : (
+          <div className="p-4 rounded-xl border border-blue-200/80 bg-blue-50/30">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-blue-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                Prochain rendez-vous
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowRdvSection(false)}
+                className="text-slate-400 hover:text-rose-600 text-xs flex items-center gap-1 transition-colors px-2 py-0.5 rounded hover:bg-rose-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                Ne pas planifier
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-slate-700">Date du RDV</span>
+                <input
+                  type="date"
+                  disabled={savingConsultation}
+                  value={rdvDate}
+                  onChange={(e) => setRdvDate(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all disabled:opacity-60"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium text-slate-700">Heure du RDV</span>
+                <input
+                  type="time"
+                  disabled={savingConsultation}
+                  value={rdvTime}
+                  onChange={(e) => setRdvTime(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all disabled:opacity-60"
+                />
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-slate-700">Motif / Description</span>
+              <input
+                type="text"
+                placeholder="Ex: Prochaine séance de soin, Contrôle..."
+                disabled={savingConsultation}
+                value={rdvDescription}
+                onChange={(e) => setRdvDescription(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-900 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all disabled:opacity-60"
+              />
+            </label>
+          </div>
+        )}
+      </div>
+
+      <DialogFooter className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+        <button
+          type="button"
+          onClick={handleCloseConsultationModal}
+          disabled={savingConsultation}
+          className="px-5 py-2.5 text-sm rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-60"
+        >
+          Annuler
+        </button>
+
+        <button
+          type="button"
+          onClick={handleConfirmSaveConsultation}
+          disabled={!date || !time || savingConsultation || hasPaymentError}
+          className="px-5 py-2.5 text-sm rounded-xl bg-[var(--color-600)] text-white font-medium shadow-sm hover:bg-[var(--color-700)] disabled:opacity-60 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+        >
+          {savingConsultation ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Enregistrement en cours...
             </>
           ) : (
-            <>
-              {/* Étape Post-Sauvegarde : Confirmation & Impression */}
-              <DialogHeader>
-                <div className="flex items-start gap-3.5">
-                  <div className="p-3 rounded-2xl bg-emerald-100 text-emerald-700 shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <DialogTitle className="text-xl sm:text-2xl font-bold text-slate-900">
-                      Consultation enregistrée avec succès !
-                    </DialogTitle>
-                    <DialogDescription className="text-sm text-slate-500 mt-1">
-                      Des documents médicaux ont été générés pour{" "}
-                      <strong className="text-slate-800">
-                        {selectedPatient?.nom}
-                      </strong>
-                      . Vous pouvez les imprimer ci-dessous :
-                    </DialogDescription>
-                  </div>
-                </div>
-              </DialogHeader>
-
-              <div className="mt-5 space-y-3">
-                {/* 🖨️ Ordonnance */}
-                {postSaveData.hasOrd && (
-                  <div className="flex items-center justify-between p-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 transition-colors shadow-2xs">
-                    <div className="flex items-center gap-3.5 min-w-0 pr-3">
-                      <div className="p-3 rounded-xl bg-white text-emerald-700 shadow-2xs shrink-0">
-                        <Pill className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-slate-900">
-                          Ordonnance médicale
-                        </h4>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {postSaveData.ordItems.length} médicament(s)
-                          prescrit(s)
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handlePrintOrdonnance}
-                      disabled={printingDocs.ord}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
-                    >
-                      {printingDocs.ord ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Printer className="w-4 h-4" />
-                      )}
-                      Imprimer ordonnance
-                    </Button>
-                  </div>
-                )}
-
-                {/* 🖨️ Bilan */}
-                {postSaveData.hasBilan && (
-                  <div className="flex items-center justify-between p-4 rounded-2xl border border-blue-200 bg-blue-50/60 hover:bg-blue-50 transition-colors shadow-2xs">
-                    <div className="flex items-center gap-3.5 min-w-0 pr-3">
-                      <div className="p-3 rounded-xl bg-white text-blue-700 shadow-2xs shrink-0">
-                        <FlaskConical className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-slate-900">
-                          Bilan médical & Analyses
-                        </h4>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {postSaveData.bilanItems.length} analyse(s)
-                          demandée(s)
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handlePrintBilan}
-                      disabled={printingDocs.bilan}
-                      className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
-                    >
-                      {printingDocs.bilan ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Printer className="w-4 h-4" />
-                      )}
-                      Imprimer bilan
-                    </Button>
-                  </div>
-                )}
-
-                {/* 🖨️ Justification */}
-                {postSaveData.hasJustif && (
-                  <div className="flex items-center justify-between p-4 rounded-2xl border border-purple-200 bg-purple-50/60 hover:bg-purple-50 transition-colors shadow-2xs">
-                    <div className="flex items-center gap-3.5 min-w-0 pr-3">
-                      <div className="p-3 rounded-xl bg-white text-purple-700 shadow-2xs shrink-0">
-                        <FileText className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-bold text-slate-900">
-                          Justification médicale
-                        </h4>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          Certificat / arrêt de travail
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handlePrintJustification}
-                      disabled={printingDocs.justif}
-                      className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
-                    >
-                      {printingDocs.justif ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Printer className="w-4 h-4" />
-                      )}
-                      Imprimer justification
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              <DialogFooter className="mt-6 flex items-center justify-end">
-                <Button
-                  type="button"
-                  onClick={handleCloseConsultationModal}
-                  className="px-6 py-2.5 text-sm rounded-xl bg-[var(--color-600)] text-white font-medium shadow-sm hover:bg-[var(--color-700)] transition-colors"
-                >
-                  Terminer et fermer
-                </Button>
-              </DialogFooter>
-            </>
+            "Enregistrer la consultation"
           )}
-        </DialogContent>
+        </button>
+      </DialogFooter>
+    </>
+  ) : (
+    <>
+      {/* Étape Post-Sauvegarde : Confirmation & Impression */}
+      <DialogHeader>
+        <div className="flex items-start gap-3.5">
+          <div className="p-3 rounded-2xl bg-emerald-100 text-emerald-700 shrink-0 mt-0.5">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+          <div>
+            <DialogTitle className="text-xl sm:text-2xl font-bold text-slate-900">
+              Consultation enregistrée avec succès !
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500 mt-1">
+              Des documents médicaux ont été générés pour{" "}
+              <strong className="text-slate-800">{selectedPatient?.nom}</strong>
+              . Vous pouvez les imprimer ci-dessous :
+            </DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <div className="mt-5 space-y-3">
+        {/* 🖨️ Ordonnance */}
+        {postSaveData.hasOrd && (
+          <div className="flex items-center justify-between p-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-50 transition-colors shadow-2xs">
+            <div className="flex items-center gap-3.5 min-w-0 pr-3">
+              <div className="p-3 rounded-xl bg-white text-emerald-700 shadow-2xs shrink-0">
+                <Pill className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900">Ordonnance médicale</h4>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {postSaveData.ordItems.length} médicament(s) prescrit(s)
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              onClick={handlePrintOrdonnance}
+              disabled={printingDocs.ord}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
+            >
+              {printingDocs.ord ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Printer className="w-4 h-4" />
+              )}
+              Imprimer ordonnance
+            </Button>
+          </div>
+        )}
+
+        {/* 🖨️ Bilan */}
+        {postSaveData.hasBilan && (
+          <div className="flex items-center justify-between p-4 rounded-2xl border border-blue-200 bg-blue-50/60 hover:bg-blue-50 transition-colors shadow-2xs">
+            <div className="flex items-center gap-3.5 min-w-0 pr-3">
+              <div className="p-3 rounded-xl bg-white text-blue-700 shadow-2xs shrink-0">
+                <FlaskConical className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900">Bilan médical & Analyses</h4>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {postSaveData.bilanItems.length} analyse(s) demandée(s)
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              onClick={handlePrintBilan}
+              disabled={printingDocs.bilan}
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
+            >
+              {printingDocs.bilan ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Printer className="w-4 h-4" />
+              )}
+              Imprimer bilan
+            </Button>
+          </div>
+        )}
+
+        {/* 🖨️ Justification */}
+        {postSaveData.hasJustif && (
+          <div className="flex items-center justify-between p-4 rounded-2xl border border-purple-200 bg-purple-50/60 hover:bg-purple-50 transition-colors shadow-2xs">
+            <div className="flex items-center gap-3.5 min-w-0 pr-3">
+              <div className="p-3 rounded-xl bg-white text-purple-700 shadow-2xs shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-slate-900">Justification médicale</h4>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  Certificat / arrêt de travail
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              onClick={handlePrintJustification}
+              disabled={printingDocs.justif}
+              className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-semibold px-4 py-2.5 flex items-center gap-2 shadow-sm shrink-0"
+            >
+              {printingDocs.justif ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Printer className="w-4 h-4" />
+              )}
+              Imprimer justification
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <DialogFooter className="mt-6 flex items-center justify-end">
+        <Button
+          type="button"
+          onClick={handleCloseConsultationModal}
+          className="px-6 py-2.5 text-sm rounded-xl bg-[var(--color-600)] text-white font-medium shadow-sm hover:bg-[var(--color-700)] transition-colors"
+        >
+          Terminer et fermer
+        </Button>
+      </DialogFooter>
+    </>
+  )}
+</DialogContent>
       </Dialog>
     </div>
   );
