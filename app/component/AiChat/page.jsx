@@ -305,18 +305,18 @@ export default function AiChatLauncher({
     <>
       {/* Bouton flottant en haut à droite */}
       <motion.button
-        type="button"
-        onClick={() => setOpen(true)}
-        whileHover={{ scale: 1.1 }}
-        whileTap={{ scale: 0.92 }}
-        title={online ? "Assistant IA" : "Assistant IA (hors connexion)"}
-        aria-label="Ouvrir l'assistant IA"
-        className={`${className} p-3 rounded-full text-white shadow-lg hover:shadow-xl transition-all ${
-          online
-            ? "bg-gradient-to-br from-[var(--color-500)] to-[var(--color-700)]"
-            : "bg-gradient-to-br from-gray-400 to-gray-500"
-        }`}
-      >
+  type="button"
+  onClick={() => setOpen(true)}
+  whileHover={{ scale: 1.1 }}
+  whileTap={{ scale: 0.92 }}
+  title={online ? "Assistant IA" : "Assistant IA (hors connexion)"}
+  aria-label="Ouvrir l'assistant IA"
+  className={`hidden md:block ${className} p-3 rounded-full text-white shadow-lg hover:shadow-xl transition-all ${
+    online
+      ? "bg-gradient-to-br from-[var(--color-500)] to-[var(--color-700)]"
+      : "bg-gradient-to-br from-gray-400 to-gray-500"
+  }`}
+>
         <Sparkles size={20} />
         {!online && (
           <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-gray-300 text-gray-500 flex items-center justify-center shadow-sm">

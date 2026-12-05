@@ -728,9 +728,9 @@ export async function DELETE(req) {
       for (const fileUrl of filesToDelete) {
         if (typeof fileUrl === "string" && fileUrl.startsWith("/uploads/")) {
           const relativePath = fileUrl.replace(/^\/uploads\//, "");
-          const fullPath = path.join(uploadsDir, relativePath);
-          if (fs.existsSync(fullPath)) {
-            fs.unlinkSync(fullPath);
+          const fullPath = path.join(/*turbopackIgnore: true*/ uploadsDir, relativePath);
+          if (fs.existsSync(/*turbopackIgnore: true*/ fullPath)) {
+            fs.unlinkSync(/*turbopackIgnore: true*/ fullPath);
           }
         }
       }

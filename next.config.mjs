@@ -1,8 +1,32 @@
 
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isVercel = Boolean(process.env.VERCEL);
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  output: "standalone",
+  // Match GestionCabinetPediatrique on Vercel (avoid standalone output splitting/overhead),
+  // while preserving standalone output for local/Electron builds.
+  ...(isVercel ? {} : { output: "standalone" }),
+  outputFileTracingRoot: __dirname,
+  outputFileTracingExcludes: {
+    "**/*": [
+      "./node_modules/electron/**/*",
+      "./dist/**/*",
+      "./backups/**/*",
+      "./.next/cache/**/*",
+      ...(isVercel
+        ? [
+            "./app/generated/prisma/query_engine-windows.dll.node*",
+            "./app/generated/prisma/libquery_engine-debian-*",
+            "./app/generated/prisma/libquery_engine-linux-musl-*",
+          ]
+        : []),
+    ],
+  },
 
   async rewrites() {
     return [
