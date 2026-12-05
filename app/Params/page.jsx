@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import {
   Building2,
@@ -162,24 +162,25 @@ export default function ParametrePage() {
 
   const { theme, setTheme } = useTheme();
 
-  // === Load Cabinet Settings on Mount ===
-  useEffect(() => {
-    async function loadCabinet() {
-      try {
-        setLoadingCabinet(true);
-        const res = await fetch("/api/cabinet");
-        if (res.ok) {
-          const data = await res.json();
-          setCabinet((prev) => ({ ...prev, ...data }));
-        }
-      } catch (err) {
-        console.error("Erreur de chargement des paramètres du cabinet:", err);
-      } finally {
-        setLoadingCabinet(false);
+  // === Load Cabinet Settings ===
+  const loadCabinet = useCallback(async () => {
+    try {
+      setLoadingCabinet(true);
+      const res = await fetch("/api/cabinet");
+      if (res.ok) {
+        const data = await res.json();
+        setCabinet((prev) => ({ ...prev, ...data }));
       }
+    } catch (err) {
+      console.error("Erreur de chargement des paramètres du cabinet:", err);
+    } finally {
+      setLoadingCabinet(false);
     }
-    loadCabinet();
   }, []);
+
+  useEffect(() => {
+    loadCabinet();
+  }, [loadCabinet]);
 
   // === Handle Cabinet Field Change (Live updates) ===
   const handleCabinetChange = (field, value) => {
@@ -413,6 +414,25 @@ export default function ParametrePage() {
     }
   };
 
+  // === Helper: Format restore summary message ===
+  const formatRestoreSummary = (summary) => {
+    if (!summary || typeof summary !== "object") {
+      return "Toutes les données ont été déchiffrées, validées et restaurées avec succès.";
+    }
+    const parts = [];
+    if (summary.patients !== undefined) parts.push(`${summary.patients} patient(s)`);
+    if (summary.consultations !== undefined) parts.push(`${summary.consultations} consultation(s)`);
+    if (summary.traitements !== undefined) parts.push(`${summary.traitements} traitement(s)`);
+    if (summary.paiements !== undefined) parts.push(`${summary.paiements} versement(s)`);
+    if (summary.rendezVous !== undefined && summary.rendezVous > 0) parts.push(`${summary.rendezVous} RDV`);
+    if (summary.ordonnances !== undefined && summary.ordonnances > 0) parts.push(`${summary.ordonnances} ordonnance(s)`);
+    if (summary.depenses !== undefined && summary.depenses > 0) parts.push(`${summary.depenses} dépense(s)`);
+
+    return parts.length > 0
+      ? `Données restaurées avec succès : ${parts.join(", ")}.`
+      : "Toutes les données ont été déchiffrées, validées et restaurées avec succès.";
+  };
+
   // === Handle Restore ===
   const handleRestoreClick = async () => {
     try {
@@ -469,8 +489,9 @@ export default function ParametrePage() {
           showAlert(
             "success",
             "Restauration réussie !",
-            "Toutes les données ont été déchiffrées, validées et restaurées avec succès.",
+            formatRestoreSummary(result.summary),
           );
+          loadCabinet();
         } else {
           throw new Error(result?.message || "Échec de l'importation.");
         }
@@ -496,6 +517,7 @@ export default function ParametrePage() {
     try {
       setLoadingRestore(true);
       const formData = new FormData();
+      formData.append("file", file);
       formData.append("backupFile", file);
 
       let res = await fetch("/api/restore", {
@@ -506,14 +528,68 @@ export default function ParametrePage() {
       let data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        throw new Error(data.error || "Erreur lors de la restauration.");
+        const errMsg = data.error || "";
+        if (
+          errMsg.includes("Mot de passe") ||
+          errMsg.includes("mot de passe") ||
+          errMsg.includes("déchiffrer") ||
+          errMsg.includes("altéré") ||
+          errMsg.includes("clé secrète")
+        ) {
+          setLoadingRestore(false);
+          const { value: customPwd } = await Swal.fire({
+            title: "Mot de passe requis",
+            text: "Cette sauvegarde a été chiffrée avec un mot de passe différent de celui du fichier .env. Veuillez saisir le mot de passe de cette sauvegarde :",
+            input: "password",
+            inputPlaceholder: "Mot de passe de la sauvegarde",
+            showCancelButton: true,
+            confirmButtonText: "Déchiffrer et restaurer",
+            cancelButtonText: "Annuler",
+            confirmButtonColor: "#059669",
+            cancelButtonColor: "#6b7280",
+            inputValidator: (val) => {
+              if (!val) {
+                return "Le mot de passe est obligatoire.";
+              }
+            },
+          });
+
+          if (!customPwd) return;
+
+          setLoadingRestore(true);
+          const retryFormData = new FormData();
+          retryFormData.append("file", file);
+          retryFormData.append("backupFile", file);
+          retryFormData.append("password", customPwd);
+
+          const retryRes = await fetch("/api/restore", {
+            method: "POST",
+            body: retryFormData,
+          });
+
+          const retryData = await retryRes.json().catch(() => ({}));
+          if (!retryRes.ok) {
+            throw new Error(retryData.error || "Erreur lors de la restauration.");
+          }
+
+          showAlert(
+            "success",
+            "Restauration réussie !",
+            formatRestoreSummary(retryData.summary),
+          );
+          loadCabinet();
+          return;
+        }
+
+        throw new Error(errMsg || "Erreur lors de la restauration.");
       }
 
       showAlert(
         "success",
         "Restauration réussie !",
-        "Toutes les données ont été déchiffrées et restaurées avec succès.",
+        formatRestoreSummary(data.summary),
       );
+      loadCabinet();
     } catch (error) {
       console.error(error);
       showAlert(

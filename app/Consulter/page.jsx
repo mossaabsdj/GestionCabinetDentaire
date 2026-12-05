@@ -1334,7 +1334,7 @@ const [pricingOpen, setPricingOpen] = useState(false);
           initial={{ y: -30, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.5 }}
-          className="flex justify-between items-center mb-3"
+          className="flex justify-between items-center mb-3 mt-2 mr-10"
         >
           <div className="space-y-1">
             <div className="flex items-center gap-3">
@@ -1438,8 +1438,7 @@ const [pricingOpen, setPricingOpen] = useState(false);
                 onClick={() => setnewordanance(true)}
                 className="flex items-center gap-2 bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white font-medium px-5 py-2 rounded-xl shadow-md transition"
               >
-                <Plus className="mr-2 h-4 w-4" /> Nouvelle Prescription / Bilan
-                / Justification
+                <Plus className="mr-2 h-4 w-4" /> Nouvelle Prescription
               </Button>
             ) : selectedtab === "Traitements" ? (
               <Button

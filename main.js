@@ -967,6 +967,7 @@ ipcMain.handle("restore-database", async (event, options = {}) => {
     return {
       success: true,
       message: result.message || "Base de données restaurée avec succès.",
+      summary: result.summary,
     };
   } catch (err) {
     return { success: false, message: err.message };

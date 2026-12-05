@@ -4,6 +4,7 @@ import SidebarPage from "@/app/component/NewSideBar/page";
 import ExitButton from "@/app/component/exitbutton/page";
 import { ThemeProvider } from "@/context/theme-context";
 import { icons } from "lucide-react";
+import AiChatLauncher from "@/app/component/AiChat/page";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default function RootLayout({ children }) {
         <ThemeProvider>
           <SidebarProvider>
             <div className="flex w-full h-screen overflow-hidden relative">
+              <AiChatLauncher />
               {/* Left Sidebar */}
               <SidebarPage />
 
