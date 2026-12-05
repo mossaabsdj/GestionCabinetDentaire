@@ -46,6 +46,9 @@ import {
   Wallet,
   CreditCard,
   Banknote,
+  Zap,
+  Wifi,
+  X,
 } from "lucide-react";
 import {
   Card,
@@ -108,6 +111,163 @@ export function DentistIcon({ className = "w-6 h-6", ...props }) {
   );
 }
 
+// === AI Assistant Badge (top section, theme colors) ===
+function FloatingAI() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [tip, setTip] = useState(0);
+
+  const tips = [
+    "Rédige un certificat de dispense…",
+    "Explique les soins au patient…",
+    "Résume le plan de traitement…",
+    "Courrier pour un confrère…",
+  ];
+
+  const features = [
+    { icon: FileText, label: "Justifications & courriers" },
+    { icon: MessageSquare, label: "Explications aux patients" },
+    { icon: Stethoscope, label: "Synthèses cliniques" },
+    { icon: Copy, label: "Copie en 1 clic" },
+  ];
+
+  useEffect(() => {
+    const t = setInterval(() => setTip((p) => (p + 1) % tips.length), 3000);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <motion.div
+      className="relative max-w-7xl mx-auto flex justify-end -mt-2 mb-6 z-30"
+      initial={{ opacity: 0, y: -30, scale: 0.9 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 120, damping: 14, delay: 0.4 }}
+    >
+      {/* Bobbing pill */}
+      <motion.div
+        animate={{ y: [0, -5, 0] }}
+        transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut" }}
+        className="relative"
+      >
+        {/* Pulsing glow */}
+        <motion.div
+          className="absolute -inset-1 rounded-full bg-gradient-to-r from-[var(--color-400)] via-[var(--color-500)] to-[var(--color-700)] blur-md"
+          animate={{ opacity: [0.35, 0.8, 0.35], scale: [1, 1.07, 1] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
+        />
+
+        <motion.button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.96 }}
+          className="relative flex items-center gap-3 pl-2 pr-4 py-2 rounded-full bg-white/90 backdrop-blur-xl border border-[var(--color-200)] shadow-xl cursor-pointer"
+        >
+          <span className="relative flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-br from-[var(--color-500)] to-[var(--color-700)] text-white overflow-hidden">
+            <motion.span
+              animate={{ rotate: [0, 15, -15, 0], scale: [1, 1.15, 1] }}
+              transition={{ duration: 3, repeat: Infinity }}
+            >
+              <Sparkles className="w-5 h-5" />
+            </motion.span>
+            <motion.span
+              className="absolute inset-0 bg-white/30"
+              initial={{ x: "-120%" }}
+              animate={{ x: ["-120%", "120%"] }}
+              transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 1.5 }}
+              style={{ skewX: -20 }}
+            />
+          </span>
+
+          <span className="text-left hidden sm:block">
+            <span className="flex items-center gap-1.5 text-sm font-extrabold bg-gradient-to-r from-[var(--color-700)] to-[var(--color-500)] bg-clip-text text-transparent">
+              Assistant IA
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+              </span>
+            </span>
+            <span className="block h-4 overflow-hidden">
+              <AnimatePresence mode="wait">
+                <motion.span
+                  key={tip}
+                  initial={{ y: 14, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -14, opacity: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="block text-[11px] text-gray-500"
+                >
+                  {tips[tip]}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          </span>
+        </motion.button>
+      </motion.div>
+
+      {/* Expandable panel (anchored under the pill) */}
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.94 }}
+            transition={{ type: "spring", stiffness: 260, damping: 22 }}
+            className="absolute top-full right-0 mt-3 w-[300px] rounded-2xl bg-white/95 backdrop-blur-xl border border-[var(--color-200)] shadow-2xl overflow-hidden origin-top-right"
+          >
+            <div className="p-4 bg-gradient-to-br from-[var(--color-600)] to-[var(--color-800)] text-white">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-bold text-sm">
+                  <Sparkles className="w-4 h-4" /> Assistant IA Médical
+                </div>
+                <button
+                  onClick={() => setOpen(false)}
+                  className="p-1 rounded-md hover:bg-white/20 cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-white/85 mt-1.5 leading-relaxed">
+                Disponible partout dans l'application, en streaming temps réel.
+              </p>
+            </div>
+
+            <div className="p-3 space-y-1.5">
+              {features.map((f, i) => {
+                const I = f.icon;
+                return (
+                  <motion.div
+                    key={f.label}
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: 0.08 * i }}
+                    className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-[var(--color-50)] transition-colors"
+                  >
+                    <span className="p-1.5 rounded-md bg-[var(--color-100)] text-[var(--color-700)]">
+                      <I className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-xs font-semibold text-gray-700">{f.label}</span>
+                  </motion.div>
+                );
+              })}
+            </div>
+
+            <div className="p-3 pt-0">
+              <Button
+                onClick={() => router.push("/Accueill")}
+                className="w-full rounded-xl bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white text-xs font-bold h-9 cursor-pointer"
+              >
+                Essayer l'assistant <ArrowRight className="w-3.5 h-3.5 ml-1" />
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
 // === Carousel Slides Data (Fonctionnalités Réelles du Cabinet Dentaire) ===
 const CAROUSEL_SLIDES = [
   {
@@ -129,6 +289,16 @@ const CAROUSEL_SLIDES = [
     icon: TrendingUp,
     color: "from-indigo-600 to-blue-500",
     image: "/apropos/Stats.jpg",
+  },
+  {
+    id: 9,
+    title: "Chat Assistant IA Médical",
+    subtitle: "Aide à la rédaction et à la synthèse clinique en temps réel",
+    desc: "Discutez avec l'assistant IA depuis n'importe quelle page : rédaction de justifications et de courriers pour confrères, explications claires aux patients sur les soins et les suites opératoires, et synthèse du plan de traitement, avec réponses en streaming et copie en 1 clic.",
+    badge: "Chat IA",
+    icon: Sparkles,
+    color: "from-[var(--color-600)] to-[var(--color-800)]",
+    image: "/apropos/chatia.png",
   },
   {
     id: 3,
@@ -253,6 +423,21 @@ const FEATURES = [
     icon: ShieldCheck,
     title: "Sauvegardes & Impression Haute Fidélité",
     desc: "Sauvegarde sécurisée de la base de données PostgreSQL, export JSON, synchronisation sans perte et moteur d'impression professionnel configurable.",
+  },
+  {
+    icon: Sparkles,
+    title: "Assistant IA Médical Intégré",
+    desc: "Rédaction de justifications, courriers pour confrères et explications claires aux patients sur les soins, accessible partout dans l'application.",
+  },
+  {
+    icon: Zap,
+    title: "IA en Streaming Temps Réel",
+    desc: "Réponses affichées au fil de l'écriture avec arrêt instantané, rendu Markdown structuré et copie en 1 clic.",
+  },
+  {
+    icon: Wifi,
+    title: "IA Sécurisée & Détection Hors Ligne",
+    desc: "Garde-fous médicaux (aucune donnée patient inventée) et détection automatique de l'état en ligne / hors connexion.",
   },
 ];
 
@@ -453,6 +638,8 @@ export default function AproposPage() {
         </div>
       </header>
 
+    
+
       <div className="max-w-7xl mx-auto space-y-16">
         {/* ======================================================== */}
         {/* 1. HERO HEADER SECTION WITH TEST APP CTA */}
@@ -479,7 +666,7 @@ export default function AproposPage() {
           <p className="text-base sm:text-lg text-gray-600 max-w-3xl mx-auto leading-relaxed">
             Application médicale complète conçue pour digitaliser l'ensemble des
             processus cliniques et financiers du cabinet dentaire : dossiers patients, plans de
-            traitement et actes par dent (FDI), finances avec bénéfice net en direct, gestion complète des dépenses et fournitures, ordonnances normalisées, radiographies et statistiques en
+            traitement et actes par dent (FDI), finances avec bénéfice net en direct, gestion complète des dépenses et fournitures, ordonnances normalisées, radiographies, assistant IA intégré et statistiques en
             temps réel.
           </p>
 
@@ -660,32 +847,32 @@ export default function AproposPage() {
                             </div>
                           </div>
                         </div>
-<div className=" flex items-center  justify-center pb-2 md:hidden ">
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() =>
-                  setCurrentSlide((prev) =>
-                    prev === 0 ? CAROUSEL_SLIDES.length - 1 : prev - 1,
-                  )
-                }
-                className="h-9 w-9 mx-2 rounded-full border-gray-300 hover:bg-[var(--color-100)] text-gray-700 cursor-pointer"
-                title="Diapositive précédente"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() =>
-                  setCurrentSlide((prev) => (prev + 1) % CAROUSEL_SLIDES.length)
-                }
-                className="h-9 w-9 rounded-full border-gray-300 hover:bg-[var(--color-100)] text-gray-700 cursor-pointer"
-                title="Diapositive suivante"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
+                        <div className=" flex items-center  justify-center pb-2 md:hidden ">
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() =>
+                              setCurrentSlide((prev) =>
+                                prev === 0 ? CAROUSEL_SLIDES.length - 1 : prev - 1,
+                              )
+                            }
+                            className="h-9 w-9 mx-2 rounded-full border-gray-300 hover:bg-[var(--color-100)] text-gray-700 cursor-pointer"
+                            title="Diapositive précédente"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() =>
+                              setCurrentSlide((prev) => (prev + 1) % CAROUSEL_SLIDES.length)
+                            }
+                            className="h-9 w-9 rounded-full border-gray-300 hover:bg-[var(--color-100)] text-gray-700 cursor-pointer"
+                            title="Diapositive suivante"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </Button>
+                        </div>
                         {/* Right: Real App Screenshot Showcase Frame */}
                         <div
                           className={`lg:col-span-7 bg-gradient-to-br ${slide.color} p-4 sm:p-6 lg:p-8 flex items-center justify-center relative overflow-hidden`}
@@ -750,38 +937,6 @@ export default function AproposPage() {
                   })}
                 </AnimatePresence>
               </div>
-
-              {/* Thumbnails  <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 sm:gap-3 pt-2">
-                {CAROUSEL_SLIDES.map((slide, idx) => (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    onClick={() => setCurrentSlide(idx)}
-                    className={`group relative rounded-xl overflow-hidden border-2 transition-all duration-200 text-left bg-white cursor-pointer ${
-                      idx === currentSlide
-                        ? "border-[var(--color-600)] ring-2 ring-[var(--color-300)] shadow-md -translate-y-1"
-                        : "border-gray-200 hover:border-[var(--color-300)] opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    <div className="aspect-[16/10] w-full bg-gray-900 relative overflow-hidden">
-                      <img
-                        src={slide.image}
-                        alt={slide.title}
-                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                      />
-                      {idx === currentSlide && (
-                        <div className="absolute inset-0 bg-[var(--color-600)]/20 border-b-2 border-[var(--color-600)]" />
-                      )}
-                    </div>
-                    <div className="p-1.5 bg-white text-center">
-                      <div className="truncate text-[10px] sm:text-[11px] font-semibold text-gray-800">
-                        {slide.badge}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div> Navigation Strip */}
-             
             </div>
           )}
         </motion.section>
