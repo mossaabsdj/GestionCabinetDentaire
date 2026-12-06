@@ -402,30 +402,10 @@ export default function DepensesPage() {
         {/* ======================================================== */}
         <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Total des dépenses */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 leading-none">
-                Total des Dépenses
-              </p>
-              <div className="mt-1 text-lg font-extrabold text-rose-700 leading-tight">
-                {loading ? (
-                  <div className="h-5 w-24 bg-slate-100 animate-pulse rounded" />
-                ) : (
-                  `${Number(totalMontant || 0).toLocaleString("fr-FR")} DA`
-                )}
-              </div>
-              <p className="text-[11px] text-slate-400 truncate">
-                {currentPeriodLabel}
-              </p>
-            </div>
-          </Card>
-
+     
           {/* Nombre d'opérations */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+          <Card className="rounded-xl border-[var(--color-200)] shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-100)] text-[var(--color-700)] shrink-0">
               <FileText className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
@@ -434,7 +414,7 @@ export default function DepensesPage() {
               </p>
               <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
                 {loading ? (
-                  <div className="h-5 w-14 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-14 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${count} opération${count > 1 ? "s" : ""}`
                 )}
@@ -444,19 +424,42 @@ export default function DepensesPage() {
               </p>
             </div>
           </Card>
+   <Card className="rounded-xl border border-red-100 shadow-sm bg-gradient-to-r from-white to-red-50/50 overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+  <div className="p-2 rounded-lg bg-red-100 text-red-600 shrink-0">
+    <TrendingDown className="w-4 h-4" />
+  </div>
+
+  <div className="min-w-0 flex-1">
+    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 leading-none">
+      Total des Dépenses
+    </p>
+
+    <div className="mt-1 text-lg font-extrabold text-red-600 leading-tight">
+      {loading ? (
+        <div className="h-5 w-24 bg-red-100 animate-pulse rounded" />
+      ) : (
+        `${Number(totalMontant || 0).toLocaleString("fr-FR")} DA`
+      )}
+    </div>
+
+    <p className="text-[11px] text-slate-400 truncate">
+      {currentPeriodLabel}
+    </p>
+  </div>
+</Card>
 
           {/* Moyenne par dépense */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+          <Card className="rounded-xl border-[var(--color-200)] shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-100)] text-[var(--color-700)] shrink-0">
               <DollarSign className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Moyenne par Dépense
               </p>
-              <div className="mt-1 text-lg font-extrabold text-emerald-700 leading-tight">
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
                 {loading ? (
-                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-20 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : count > 0 ? (
                   `${Math.round(totalMontant / count).toLocaleString("fr-FR")} DA`
                 ) : (
@@ -555,7 +558,7 @@ export default function DepensesPage() {
                         {dep.description}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold bg-red-50 text-red-700 border border-red-200">
                           {Number(dep.montant).toLocaleString("fr-FR")} DA
                         </span>
                       </td>
@@ -565,7 +568,7 @@ export default function DepensesPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => handleOpenEdit(dep)}
-                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50"
+                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-[var(--color-700)] hover:bg-[var(--color-50)]"
                             title="Modifier"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -597,7 +600,7 @@ export default function DepensesPage() {
         <DialogContent className="sm:max-w-md rounded-2xl p-6 bg-white shadow-xl">
           <DialogHeader>
             <div className="flex items-center gap-2.5 mb-1">
-              <div className="p-2 rounded-xl bg-rose-100 text-rose-600">
+              <div className="p-2 rounded-xl bg-[var(--color-100)] text-[var(--color-700)]">
                 <Receipt className="w-5 h-5" />
               </div>
               <DialogTitle className="text-lg font-bold text-slate-800">

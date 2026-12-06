@@ -589,7 +589,7 @@ export default function PatientsPage() {
         <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Total Patients */}
           <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+            <div className="p-2 rounded-lg bg-blue-100 text-slate-800 shrink-0">
               <Users className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">

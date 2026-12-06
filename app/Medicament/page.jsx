@@ -384,17 +384,17 @@ export default function MedicamentsPage() {
                     <button
                       type="button"
                       onClick={handleExportExcel}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-[var(--color-50)] hover:text-[var(--color-700)] transition-colors"
                     >
-                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                      <FileSpreadsheet className="w-4 h-4 text-[var(--color-600)]" />
                       <span>Export Excel (.xlsx)</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleExportJSON}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-[var(--color-50)] hover:text-[var(--color-700)] transition-colors"
                     >
-                      <FileJson className="w-4 h-4 text-blue-600" />
+                      <FileJson className="w-4 h-4 text-[var(--color-600)]" />
                       <span>Export JSON (.json)</span>
                     </button>
                   </div>
@@ -452,17 +452,17 @@ export default function MedicamentsPage() {
         {/* ======================================================== */}
         <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Total Médicaments */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+          <Card className="rounded-xl border-[var(--color-200)] shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-600)] text-white shrink-0">
               <Pill className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 leading-none">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-700)] leading-none">
                 Total des Médicaments
               </p>
-              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+              <div className="mt-1 text-lg font-extrabold text-[var(--color-700)] leading-tight">
                 {loading ? (
-                  <div className="h-5 w-20 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-20 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${totalCount} médicament${totalCount > 1 ? "s" : ""}`
                 )}
@@ -474,17 +474,17 @@ export default function MedicamentsPage() {
           </Card>
 
           {/* Résultats Filtrés */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+          <Card className="rounded-xl border-[var(--color-200)] shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-100)] text-[var(--color-700)] shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Affichés
               </p>
-              <div className="mt-1 text-lg font-extrabold text-emerald-700 leading-tight">
+              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
                 {loading ? (
-                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-16 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${filteredMedicaments.length} résultat${
                     filteredMedicaments.length > 1 ? "s" : ""
@@ -498,17 +498,17 @@ export default function MedicamentsPage() {
           </Card>
 
           {/* Ajouts Récents */}
-          <Card className="rounded-xl border-slate-200/90 shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
-            <div className="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+          <Card className="rounded-xl border-[var(--color-200)] shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--color-100)] text-[var(--color-700)] shrink-0">
               <Clock className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 leading-none">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Ajouts Récents (30j)
               </p>
               <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
                 {loading ? (
-                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-16 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${recentCount} médicament${recentCount > 1 ? "s" : ""}`
                 )}

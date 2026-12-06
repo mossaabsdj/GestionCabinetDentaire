@@ -760,6 +760,7 @@ export default function TypesPage() {
 
         {/* ======================================================== */}
         {/* SUMMARY CARDS (identique à DepensesPage)                 */}
+        {/* La carte de l'onglet actif est pleine, les autres douces */}
         {/* ======================================================== */}
         <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Ordonnances Types */}
@@ -768,19 +769,37 @@ export default function TypesPage() {
             className={`rounded-xl shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3 cursor-pointer transition-all ${
               activeTab === "ord"
                 ? "border-[var(--color-400)] ring-1 ring-[var(--color-200)]"
-                : "border-slate-200/90 hover:border-slate-300"
+                : "border-[var(--color-200)] hover:border-[var(--color-300)]"
             }`}
           >
-            <div className="p-2 rounded-lg bg-blue-100 text-blue-700 shrink-0">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                activeTab === "ord"
+                  ? "bg-[var(--color-600)] text-white"
+                  : "bg-[var(--color-100)] text-[var(--color-700)]"
+              }`}
+            >
               <Pill className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700 leading-none">
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-wider leading-none ${
+                  activeTab === "ord"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-500"
+                }`}
+              >
                 Ordonnances Types
               </p>
-              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+              <div
+                className={`mt-1 text-lg font-extrabold leading-tight ${
+                  activeTab === "ord"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-800"
+                }`}
+              >
                 {loading ? (
-                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-16 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${ordTypes.length} modèle${ordTypes.length > 1 ? "s" : ""}`
                 )}
@@ -797,19 +816,37 @@ export default function TypesPage() {
             className={`rounded-xl shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3 cursor-pointer transition-all ${
               activeTab === "bilan"
                 ? "border-[var(--color-400)] ring-1 ring-[var(--color-200)]"
-                : "border-slate-200/90 hover:border-slate-300"
+                : "border-[var(--color-200)] hover:border-[var(--color-300)]"
             }`}
           >
-            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                activeTab === "bilan"
+                  ? "bg-[var(--color-600)] text-white"
+                  : "bg-[var(--color-100)] text-[var(--color-700)]"
+              }`}
+            >
               <TestTube className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 leading-none">
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-wider leading-none ${
+                  activeTab === "bilan"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-500"
+                }`}
+              >
                 Bilans Types
               </p>
-              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+              <div
+                className={`mt-1 text-lg font-extrabold leading-tight ${
+                  activeTab === "bilan"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-800"
+                }`}
+              >
                 {loading ? (
-                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-16 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${bilanTypes.length} modèle${bilanTypes.length > 1 ? "s" : ""}`
                 )}
@@ -826,19 +863,37 @@ export default function TypesPage() {
             className={`rounded-xl shadow-xs bg-white overflow-hidden px-3.5 py-2.5 flex-row items-center gap-3 cursor-pointer transition-all ${
               activeTab === "justif"
                 ? "border-[var(--color-400)] ring-1 ring-[var(--color-200)]"
-                : "border-slate-200/90 hover:border-slate-300"
+                : "border-[var(--color-200)] hover:border-[var(--color-300)]"
             }`}
           >
-            <div className="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                activeTab === "justif"
+                  ? "bg-[var(--color-600)] text-white"
+                  : "bg-[var(--color-100)] text-[var(--color-700)]"
+              }`}
+            >
               <ClipboardList className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 leading-none">
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-wider leading-none ${
+                  activeTab === "justif"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-500"
+                }`}
+              >
                 Justifications Types
               </p>
-              <div className="mt-1 text-lg font-extrabold text-slate-800 leading-tight">
+              <div
+                className={`mt-1 text-lg font-extrabold leading-tight ${
+                  activeTab === "justif"
+                    ? "text-[var(--color-700)]"
+                    : "text-slate-800"
+                }`}
+              >
                 {loading ? (
-                  <div className="h-5 w-16 bg-slate-100 animate-pulse rounded" />
+                  <div className="h-5 w-16 bg-[var(--color-100)] animate-pulse rounded" />
                 ) : (
                   `${justifTypes.length} modèle${justifTypes.length > 1 ? "s" : ""}`
                 )}
@@ -957,7 +1012,7 @@ export default function TypesPage() {
 
                         {activeTab === "bilan" && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[var(--color-50)] text-[var(--color-700)] border border-[var(--color-200)]">
                               {t.items?.length || 0} bilan
                               {(t.items?.length || 0) > 1 ? "s" : ""}
                             </span>
@@ -990,7 +1045,7 @@ export default function TypesPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => openEdit(activeTab, t)}
-                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50"
+                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-[var(--color-700)] hover:bg-[var(--color-50)]"
                             title="Modifier"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -1267,11 +1322,11 @@ export default function TypesPage() {
                                         </span>
                                       ) : null}
                                       {duration ? (
-                                        <span className="bg-blue-50 px-1.5 py-0.5 rounded">
+                                        <span className="bg-[var(--color-50)] px-1.5 py-0.5 rounded">
                                           {`pendant ${duration}`}
                                         </span>
                                       ) : null}
-                                      <span className="bg-green-50 px-1.5 py-0.5 rounded text-green-700 font-semibold">
+                                      <span className="bg-[var(--color-100)] px-1.5 py-0.5 rounded text-[var(--color-700)] font-semibold">
                                         {qty} boîte{qty > 1 ? "s" : ""}
                                       </span>
                                     </div>
@@ -1481,7 +1536,7 @@ export default function TypesPage() {
                                 className="flex items-center justify-between border border-[var(--color-100)] rounded-xl p-3 hover:bg-[var(--color-50)] hover:border-[var(--color-300)] transition-all duration-300 bg-white shadow-sm"
                               >
                                 <div className="flex items-center gap-2 flex-1">
-                                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 flex items-center justify-center text-white font-bold text-xs">
+                                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[var(--color-400)] to-[var(--color-600)] flex items-center justify-center text-white font-bold text-xs">
                                     {index + 1}
                                   </div>
                                   <div className="font-semibold text-[var(--color-700)] text-sm">

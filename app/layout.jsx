@@ -9,7 +9,7 @@ import AiChatLauncher from "@/app/component/AiChat/page";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Cabinet Dentaire",
+  title: "MDentaire",
   description: "Application de gestion pour cabinet dentaire",
   icons: {
     icon: "/logo.ico",

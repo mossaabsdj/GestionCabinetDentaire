@@ -441,6 +441,14 @@ const FEATURES = [
   },
 ];
 
+// === Hero highlights (shown under the app description) ===
+const HERO_HIGHLIGHTS = [
+  "Dossiers patients avec historique et notes",
+  "Plans de traitement et suivi des soins",
+  "Suivi des paiements, versements et soldes restants",
+  "Interface moderne, intuitive, rapide et facile à utiliser",
+];
+
 // === Initial Reviews Data ===
 const INITIAL_REVIEWS = [
   {
@@ -600,9 +608,9 @@ export default function AproposPage() {
       {/* ======================================================== */}
       <header className="max-w-7xl mx-auto mb-8 p-4 rounded-2xl bg-white/80 backdrop-blur-md border border-[var(--color-200)] shadow-md flex items-center justify-between sticky top-4 z-40">
         <div className="flex items-center gap-3">
-          <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-[var(--color-500)] to-[var(--color-700)] flex items-center justify-center text-white shadow-md relative group">
+          <div className="w-16 h-16 rounded-xl  flex items-center justify-center text-white shadow-md relative group">
             <Image
-              src="/amel.png"
+              src="/logo.png"
               alt="Cabinet Logo"
               width={45}
               height={45}
@@ -614,12 +622,12 @@ export default function AproposPage() {
           <div>
             <div className="flex items-center gap-1.5">
               <h2 className="text-base sm:text-lg font-bold text-gray-900 leading-tight">
-                {cabinetData.cabinetName || "Cabinet Dentaire"}
+               MDentaire
               </h2>
               <ToothIcon className="w-4 h-4 text-[var(--color-600)] hidden sm:inline-block" />
             </div>
             <p className="text-xs text-[var(--color-600)] font-semibold flex items-center gap-1">
-              <span>{cabinetData.doctorName || "Docteur"}</span>
+              <span>app</span>
               <span className="text-gray-400">•</span>
               <span className="text-gray-500 font-normal">Chirurgie & Soins Dentaires</span>
             </p>
@@ -642,7 +650,7 @@ export default function AproposPage() {
 
       <div className="max-w-7xl mx-auto space-y-16">
         {/* ======================================================== */}
-        {/* 1. HERO HEADER SECTION WITH TEST APP CTA */}
+        {/* 1. HERO HEADER SECTION WITH LOGO, NAME & DESCRIPTION */}
         {/* ======================================================== */}
         <motion.section
           variants={fadeInUp}
@@ -651,24 +659,44 @@ export default function AproposPage() {
           viewport={{ once: false, amount: 0.2 }}
           className="relative text-center space-y-6 pt-2 pb-6 overflow-hidden"
         >
+          {/* App logo */}
+      
+
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--color-100)] border border-[var(--color-300)] text-[var(--color-700)] text-sm font-semibold shadow-sm">
             <ToothIcon className="w-4 h-4 text-[var(--color-600)] animate-pulse" />
             <span>Plateforme Médicale Dentaire & Système de Gestion</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-gray-900 tracking-tight max-w-4xl mx-auto leading-tight">
-            {cabinetData.cabinetName || "Cabinet Dentaire"}{" "}
+          {/* App name */}
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight max-w-4xl mx-auto leading-tight">
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[var(--color-600)] to-[var(--color-400)]">
-              {cabinetData.doctorName || "Docteur"}
+              MDentaire
             </span>
           </h1>
 
-          <p className="text-base sm:text-lg text-gray-600 max-w-3xl mx-auto leading-relaxed">
-            Application médicale complète conçue pour digitaliser l'ensemble des
-            processus cliniques et financiers du cabinet dentaire : dossiers patients, plans de
-            traitement et actes par dent (FDI), finances avec bénéfice net en direct, gestion complète des dépenses et fournitures, ordonnances normalisées, radiographies, assistant IA intégré et statistiques en
-            temps réel.
+          {/* Tagline */}
+          <p className="text-lg sm:text-xl font-semibold text-gray-800">
+            Votre cabinet dentaire, simplifié.
           </p>
+
+          {/* Description */}
+          <p className="text-base sm:text-lg text-gray-600 max-w-3xl mx-auto leading-relaxed">
+            MDentaire est une application moderne conçue pour les dentistes et
+            les cabinets dentaires. Gardez chaque dossier patient, chaque
+            rendez-vous et chaque traitement organisés au même endroit, et
+            consacrez moins de temps à la paperasse et plus de temps à vos
+            patients.
+          </p>
+
+          {/* Highlights */}
+          <ul className="max-w-2xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-left text-sm text-gray-700">
+            {HERO_HIGHLIGHTS.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 mt-0.5 text-[var(--color-600)] flex-shrink-0" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
 
           {/* PRIMARY CTA BUTTON: TESTER L'APPLICATION */}
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">

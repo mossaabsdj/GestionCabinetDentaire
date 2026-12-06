@@ -61,7 +61,7 @@
     },
     "win": {
       "target": "nsis",
-      "icon": "public/icon.ico"
+      "icon": "public/logo.ico"
     },
     "nsis": {
       "oneClick": false,
