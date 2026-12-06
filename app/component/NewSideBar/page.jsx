@@ -72,7 +72,7 @@ const Sidebar = ({
                 className="flex items-center gap-3"
               >
                 <Image
-                  src="/amel.png"
+                  src="/logo2.png"
                   alt="Cabinet Logo"
                   width={45}
                   height={45}

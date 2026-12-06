@@ -28,7 +28,7 @@ export default function LoadingScreen() {
         transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
         className="mb-6"
       >
-        <Image src="/amel.png" alt="Cabinet Logo" width={60} height={60} />
+        <Image src="/logo2.png" alt="Cabinet Logo" width={60} height={60} />
       </motion.div>
 
       {/* Logo + Title */}
