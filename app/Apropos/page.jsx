@@ -273,7 +273,7 @@ const CAROUSEL_SLIDES = [
   {
     id: 1,
     title: "Gestion des Soins Dentaires & Actes par Dent",
-    subtitle: "Schéma dentaire FDI, multi-séances & suivi clinique",
+    subtitle: "multi-séances & suivi clinique",
     desc: "Création et suivi des plans de traitement avec numérotation dentaire internationale FDI (endodontie, prothèses, chirurgie, composites, implants). Enregistrement des actes réalisés par séance avec modal détaillée et reprise de traitement.",
     badge: "Soins & Actes FDI",
     icon: ToothIcon,
@@ -288,7 +288,7 @@ const CAROUSEL_SLIDES = [
     badge: "Statistiques & Finances",
     icon: TrendingUp,
     color: "from-indigo-600 to-blue-500",
-    image: "/apropos/Stats.jpg",
+    image: "/apropos/Stats.PNG",
   },
   {
     id: 9,
@@ -308,7 +308,7 @@ const CAROUSEL_SLIDES = [
     badge: "Dépenses & Fournitures",
     icon: Receipt,
     color: "from-amber-600 to-rose-500",
-    image: "/apropos/depenses.jpg",
+    image: "/apropos/depenses.PNG",
   },
   {
     id: 4,
@@ -318,7 +318,7 @@ const CAROUSEL_SLIDES = [
     badge: "Versements & Crédits",
     icon: DollarSign,
     color: "from-teal-600 to-emerald-700",
-    image: "/apropos/credit.jpg",
+    image: "/apropos/credit.PNG",
   },
   {
     id: 5,
@@ -338,7 +338,7 @@ const CAROUSEL_SLIDES = [
     badge: "Prescription Rapide",
     icon: Pill,
     color: "from-purple-600 to-pink-500",
-    image: "/apropos/newordonnance.jpg",
+    image: "/apropos/newordonnance.png",
   },
   {
     id: 7,
