@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
 import React, { useEffect, useState, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -424,6 +425,30 @@ export default function PrescriptionModal({
     };
     onsave?.(payload);
     console.log("✅ Saved:", payload);
+    resetForm();
+  }
+
+  // Vide toutes les données du modal (ordonnance, bilan, justification)
+  function resetForm() {
+    setPrescriptionItems([]);
+    setLabItems([]);
+    setJustifText("");
+    setType(undefined);
+    setSelectedBilanType(undefined);
+    setJustifType(undefined);
+    setBilanType(undefined);
+    setLabType("");
+    setQuery("");
+    setLabQuery("");
+    setSelectedMed(null);
+    setOpenMedDialog(false);
+    setTmpQuantite(1);
+    setTmpDose("");
+    setTmpfreq("");
+    setTmpDuration("");
+    setCustomDose("");
+    setCustomFreq("");
+    setCustomDuration("");
   }
 
   const totalMeds = prescriptionItems.length;
@@ -1028,7 +1053,7 @@ export default function PrescriptionModal({
                         </Label>
                         <Select
                           onValueChange={(v) => setType(v)}
-                          defaultValue={type}
+                          value={type ?? ""}
                         >
                           <SelectTrigger className="w-full border-[var(--color-300)] focus:ring-2 focus:ring-[var(--color-400)]">
                             <SelectValue placeholder="Choisir" />
@@ -1113,7 +1138,7 @@ export default function PrescriptionModal({
                         <Label className="text-[var(--color-700)] font-medium">
                           Dosage
                         </Label>
-                        <select
+                        <NativeSelect
                           value={tmpDose}
                           onChange={(e) => setTmpDose(e.target.value)}
                           className="border border-[var(--color-200)] rounded-lg p-2 w-full focus:ring-2 focus:ring-[var(--color-400)] transition-all"
@@ -1135,7 +1160,7 @@ export default function PrescriptionModal({
                           <option value="50 ml">50 ml</option>
 
                           <option value="autre">Autre...</option>
-                        </select>
+                        </NativeSelect>
 
                         {tmpDose === "autre" && (
                           <input
@@ -1153,7 +1178,7 @@ export default function PrescriptionModal({
                         <Label className="text-[var(--color-700)] font-medium">
                           Posologie (rythme de prise)
                         </Label>
-                        <select
+                        <NativeSelect
                           className="w-full rounded-lg border border-[var(--color-200)] px-3 py-2 focus:ring-2 focus:ring-[var(--color-400)] transition-all"
                           value={tmpfreq}
                           onChange={(e) => setTmpfreq(e.target.value)}
@@ -1167,7 +1192,7 @@ export default function PrescriptionModal({
                           </option>
                           <option value="Selon besoin">Selon besoin</option>
                           <option value="autre">Autre...</option>
-                        </select>
+                        </NativeSelect>
 
                         {tmpfreq === "autre" && (
                           <input
@@ -1185,7 +1210,7 @@ export default function PrescriptionModal({
                         <Label className="text-[var(--color-700)] font-medium">
                           Durée
                         </Label>
-                        <select
+                        <NativeSelect
                           className="w-full rounded-lg border border-[var(--color-200)] px-3 py-2 focus:ring-2 focus:ring-[var(--color-400)] transition-all"
                           value={tmpDuration}
                           onChange={(e) => setTmpDuration(e.target.value)}
@@ -1203,7 +1228,7 @@ export default function PrescriptionModal({
                           <option value="3 mois">3 mois</option>
 
                           <option value="autre">Autre...</option>
-                        </select>
+                        </NativeSelect>
 
                         {tmpDuration === "autre" && (
                           <input
@@ -1511,7 +1536,7 @@ export default function PrescriptionModal({
                         </Label>
                         <Select
                           onValueChange={(v) => setSelectedBilanType(v)}
-                          defaultValue={SelectedbilanType || "autre"}
+                          value={SelectedbilanType || "autre"}
                         >
                           <SelectTrigger className="w-full border-[var(--color-300)] focus:ring-2 focus:ring-[var(--color-400)]">
                             <SelectValue placeholder="Choisir le type" />
@@ -1688,7 +1713,7 @@ export default function PrescriptionModal({
                         </Label>
                         <Select
                           onValueChange={(v) => setJustifType(v)}
-                          value={justifType}
+                          value={justifType ?? ""}
                         >
                           <SelectTrigger className="w-full border-[var(--color-300)] focus:ring-2 focus:ring-[var(--color-400)]">
                             <SelectValue placeholder="Choisir un modèle..." />
@@ -1768,12 +1793,7 @@ export default function PrescriptionModal({
                 <Button
                   variant="ghost"
                   className="text-red-500 hover:bg-red-50 transition-all duration-200"
-                  onClick={() => {
-                    setPrescriptionItems([]);
-                    setLabItems([]);
-                    setJustifType(undefined);
-                    setJustifText("");
-                  }}
+                  onClick={resetForm}
                 >
                   Tout réinitialiser
                 </Button>

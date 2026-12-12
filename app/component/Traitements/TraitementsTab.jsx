@@ -1,5 +1,8 @@
 "use client";
 
+import { TreatmentNameInput } from "@/components/ui/treatment-name-input";
+import { NativeSelect } from "@/components/ui/modern-select";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import React, { useState, useEffect } from "react";
 import {
   Activity,
@@ -769,41 +772,14 @@ export default function TraitementsTab({
                         </Button>
                       )}
 
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditModal({
-                            open: true,
-                            id: t.id,
-                            description: t.description,
-                            dent: t.dent || "",
-                            prixTotal: t.prixTotal,
-                            statut: t.statut,
-                          });
-                        }}
-                        className="text-slate-600 hover:text-slate-900 rounded-xl text-xs"
-                        title="Modifier le traitement"
-                      >
-                        <Edit3 size={15} />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { type: "edit", onClick: () => setEditModal({ open: true, id: t.id, description: t.description, dent: t.dent || "", prixTotal: t.prixTotal, statut: t.statut }) },
+                          { type: "delete", onClick: () => { setDeleteError(null); setDeleteTarget(t); } },
+                        ]}
+                      />
 
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteError(null);
-                          setDeleteTarget(t);
-                        }}
-                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl text-xs transition-colors"
-                        title="Supprimer ce traitement"
-                      >
-                        <Trash2 size={15} />
-                      </Button>
 
-                     <button></button>
                     </div>
                   </div>
 
@@ -875,18 +851,13 @@ export default function TraitementsTab({
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Description / Libellé du soin *
               </label>
-              <Input
-                type="text"
+              <TreatmentNameInput
                 required
                 value={newForm.description}
-                onChange={(e) =>
-                  setNewForm((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
+                onChange={(v) =>
+                  setNewForm((prev) => ({ ...prev, description: v }))
                 }
-                placeholder="Ex: Traitement canalaire, Dévitalisation, Couronne céramique..."
-                className="h-11 rounded-xl"
+                placeholder="Ex: Dévitalisation, Couronne, Détartrage..."
               />
             </div>
 
@@ -1138,17 +1109,12 @@ export default function TraitementsTab({
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Description / Libellé *
               </label>
-              <Input
-                type="text"
+              <TreatmentNameInput
                 required
                 value={editModal.description}
-                onChange={(e) =>
-                  setEditModal((prev) => ({
-                    ...prev,
-                    description: e.target.value,
-                  }))
+                onChange={(v) =>
+                  setEditModal((prev) => ({ ...prev, description: v }))
                 }
-                className="h-11 rounded-xl"
               />
             </div>
 
@@ -1191,7 +1157,7 @@ export default function TraitementsTab({
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Statut
               </label>
-              <select
+              <NativeSelect
                 value={editModal.statut}
                 onChange={(e) =>
                   setEditModal((prev) => ({ ...prev, statut: e.target.value }))
@@ -1201,7 +1167,7 @@ export default function TraitementsTab({
                 <option value="EN_COURS">En cours</option>
                 <option value="TERMINE">Terminé</option>
                 <option value="ANNULE">Annulé</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <DialogFooter className="mt-6 flex justify-end gap-3">

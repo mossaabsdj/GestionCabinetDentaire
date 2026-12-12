@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -31,7 +33,6 @@ import {
   Layers,
   X,
 } from "lucide-react";
-import DialogPage from "@/app/component/DialogPage/page";
 import Swal from "sweetalert2";
 
 // Animations (identiques à la modale d'ordonnance)
@@ -1041,20 +1042,18 @@ export default function TypesPage() {
 
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openEdit(activeTab, t)}
-                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-[var(--color-700)] hover:bg-[var(--color-50)]"
-                            title="Modifier"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </Button>
-                          <DialogPage
-                            title="Supprimer ce modèle"
-                            triggerText="Supprimer"
-                            description={`Êtes-vous sûr de vouloir supprimer "${t.nom}" ? Cette action est irréversible.`}
-                            onConfirm={() => handleDelete(activeTab, t.id)}
+                          <RowActionsMenu
+                            actions={[
+                              { type: "edit", onClick: () => openEdit(activeTab, t) },
+                              {
+                                type: "delete",
+                                onClick: () => handleDelete(activeTab, t.id),
+                                confirm: {
+                                  title: "Supprimer ce modèle",
+                                  description: `Êtes-vous sûr de vouloir supprimer "${t.nom}" ? Cette action est irréversible.`,
+                                },
+                              },
+                            ]}
                           />
                         </div>
                       </td>
@@ -1711,7 +1710,7 @@ export default function TypesPage() {
               {/* Dosage */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-700">Dosage</Label>
-                <select
+                <NativeSelect
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white focus:ring-1 focus:ring-[var(--color-500)] outline-none"
                   value={selectedMed.tmpStrength || ""}
                   onChange={(e) =>
@@ -1731,7 +1730,7 @@ export default function TypesPage() {
                   <option value="500 mg">500 mg</option>
                   <option value="1 g">1 g</option>
                   <option value="custom">Autre...</option>
-                </select>
+                </NativeSelect>
 
                 {selectedMed.tmpStrength === "custom" && (
                   <Input
@@ -1754,7 +1753,7 @@ export default function TypesPage() {
                 <Label className="text-xs font-semibold text-slate-700">
                   Posologie (rythme de prise)
                 </Label>
-                <select
+                <NativeSelect
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white focus:ring-1 focus:ring-[var(--color-500)] outline-none"
                   value={selectedMed.tmpDose || ""}
                   onChange={(e) =>
@@ -1774,7 +1773,7 @@ export default function TypesPage() {
                   <option value="Après repas">Après repas</option>
                   <option value="Selon besoin">Selon besoin</option>
                   <option value="custom">Autre...</option>
-                </select>
+                </NativeSelect>
 
                 {selectedMed.tmpDose === "custom" && (
                   <Input
@@ -1796,7 +1795,7 @@ export default function TypesPage() {
                 {/* Durée */}
                 <div className="space-y-1.5">
                   <Label className="text-xs font-semibold text-slate-700">Durée</Label>
-                  <select
+                  <NativeSelect
                     className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm bg-white focus:ring-1 focus:ring-[var(--color-500)] outline-none"
                     value={selectedMed.tmpDuration || ""}
                     onChange={(e) =>
@@ -1814,7 +1813,7 @@ export default function TypesPage() {
                     <option value="14 jours">14 jours</option>
                     <option value="1 mois">1 mois</option>
                     <option value="custom">Autre...</option>
-                  </select>
+                  </NativeSelect>
 
                   {selectedMed.tmpDuration === "custom" && (
                     <Input

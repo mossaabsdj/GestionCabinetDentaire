@@ -6,23 +6,43 @@ export const dynamic = "force-dynamic";
 export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
-    const daysParam = parseInt(searchParams.get("days")) || 7; // default: last 7 days
+    const startParam = searchParams.get("startDate");
+    const endParam = searchParams.get("endDate");
+    const isDay = (s) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
-    // await prisma.medicament.createMany({
-    //  data: medicines.map((nom) => ({ nom })),
-    //  skipDuplicates: true, // 👈 ignores duplicates if nom is unique
-    // });
-    // --- Calculate the date range
     const now = new Date();
-    const startDate = new Date(now);
-    startDate.setDate(now.getDate() - daysParam);
+    let startDate;
+    let endDate;
+    let daysParam;
 
-    // --- Fetch consultations from the last N days
+    if (isDay(startParam)) {
+      // --- Période explicite (YYYY-MM-DD), bornée à maintenant
+      const [sy, sm, sd] = startParam.split("-").map(Number);
+      startDate = new Date(sy, sm - 1, sd, 0, 0, 0, 0);
+      if (isDay(endParam)) {
+        const [ey, em, ed] = endParam.split("-").map(Number);
+        endDate = new Date(ey, em - 1, ed, 23, 59, 59, 999);
+      } else {
+        endDate = now;
+      }
+      if (endDate > now) endDate = now;
+      daysParam = Math.max(
+        1,
+        Math.ceil((endDate.getTime() - startDate.getTime()) / 86400000)
+      );
+    } else {
+      // --- Par défaut : N derniers jours
+      daysParam = parseInt(searchParams.get("days")) || 7;
+      endDate = now;
+      startDate = new Date(now);
+      startDate.setDate(now.getDate() - daysParam);
+    }
+
     const consultations = await prisma.consultation.findMany({
       where: {
         createdAt: {
           gte: startDate,
-          lt: now,
+          lte: endDate,
         },
       },
       select: { createdAt: true },

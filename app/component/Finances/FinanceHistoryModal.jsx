@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import React, { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import {
@@ -525,18 +526,11 @@ export default function FinanceHistoryModal({
                                   {v.note || "—"}
                                 </td>
                                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setCurrentVersementIndex(idx);
-                                      setDeleteConfirm(true);
-                                    }}
-                                    className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition"
-                                    title="Supprimer ce versement"
-                                  >
-                                    <Trash2 size={15} />
-                                  </button>
+                                  <RowActionsMenu
+                                    actions={[
+                                      { type: "delete", onClick: () => { setCurrentVersementIndex(idx); setDeleteConfirm(true); } },
+                                    ]}
+                                  />
                                 </td>
                               </tr>
                             );

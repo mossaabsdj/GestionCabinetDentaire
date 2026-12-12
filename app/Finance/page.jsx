@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState, useMemo } from "react";
 import {
@@ -1308,24 +1310,12 @@ export default function FinanceDashboardPage() {
 
                             <TableCell className="text-right align-top py-3">
                               <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleOpenEditVersement(pmt)}
-                                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50"
-                                  title="Modifier"
-                                >
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => setDeleteVersementTargetId(pmt.id)}
-                                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                                  title="Supprimer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
+                                <RowActionsMenu
+                                  actions={[
+                                    { type: "edit", onClick: () => handleOpenEditVersement(pmt) },
+                                    { type: "delete", onClick: () => setDeleteVersementTargetId(pmt.id) },
+                                  ]}
+                                />
                               </div>
                             </TableCell>
                           </TableRow>
@@ -1486,24 +1476,12 @@ export default function FinanceDashboardPage() {
 
                             <TableCell className="text-right align-top py-3">
                               <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleOpenEditDepense(dep)}
-                                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50"
-                                  title="Modifier"
-                                >
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleDeleteDepense(dep.id)}
-                                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                                  title="Supprimer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
+                                <RowActionsMenu
+                                  actions={[
+                                    { type: "edit", onClick: () => handleOpenEditDepense(dep) },
+                                    { type: "delete", onClick: () => handleDeleteDepense(dep.id) },
+                                  ]}
+                                />
                               </div>
                             </TableCell>
                           </TableRow>
@@ -2089,7 +2067,7 @@ export default function FinanceDashboardPage() {
                         className="pl-8 text-xs h-9 rounded-xl border-[var(--color-200)] bg-white"
                       />
                     </div>
-                    <select
+                    <NativeSelect
                       value={selectedPatientId}
                       onChange={(e) => handlePatientSelectChange(e.target.value)}
                       required
@@ -2108,7 +2086,7 @@ export default function FinanceDashboardPage() {
                           </option>
                         );
                       })}
-                    </select>
+                    </NativeSelect>
                   </div>
                 </div>
               )}
@@ -2201,7 +2179,7 @@ export default function FinanceDashboardPage() {
                           <span>Ce patient n'a aucun traitement en cours avec un solde restant à payer.</span>
                         </div>
                       ) : (
-                        <select
+                        <NativeSelect
                           value={selectedTraitementId}
                           onChange={(e) => {
                             const newId = e.target.value;
@@ -2219,7 +2197,7 @@ export default function FinanceDashboardPage() {
                               {t.description} {t.dent ? `(Dent ${t.dent})` : ""} — Reste : {(t.resteAPayer || 0).toLocaleString("fr-FR")} DZD
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       )}
                     </div>
                   ) : (
@@ -2233,7 +2211,7 @@ export default function FinanceDashboardPage() {
                           <span>Toutes les consultations de ce patient sont intégralement réglées.</span>
                         </div>
                       ) : (
-                        <select
+                        <NativeSelect
                           value={selectedConsultationId}
                           onChange={(e) => {
                             const newId = e.target.value;
@@ -2251,7 +2229,7 @@ export default function FinanceDashboardPage() {
                               Séance du {new Date(c.createdAt).toLocaleDateString("fr-FR")} ({c.motifDeConsultation || "Générale"}) — Reste : {(c.resteAPayer || 0).toLocaleString("fr-FR")} DZD
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       )}
                     </div>
                   )}

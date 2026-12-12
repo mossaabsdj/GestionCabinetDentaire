@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useState, useEffect, useMemo } from "react";
 import {
   Search,
@@ -20,7 +21,6 @@ import {
   AlertCircle,
 } from "lucide-react";
 import AjouteModal from "@/app/component/NewPatient/page";
-import DialogPage from "@/app/component/DialogPage/page";
 import AlertModal from "@/app/component/success/page";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -834,11 +834,17 @@ export default function PatientsPage() {
                       >
                         <div className="flex items-center justify-end gap-1.5">
                          
-                          <DialogPage
-                            title="Supprimer le patient"
-                            triggerText="Supprimer"
-                            description={`Êtes-vous sûr de vouloir supprimer le patient "${p.nom}" ? Cette action est irréversible et supprimera toutes ses consultations.`}
-                            onConfirm={() => handleDelete(p.id)}
+                          <RowActionsMenu
+                            actions={[
+                              {
+                                type: "delete",
+                                onClick: () => handleDelete(p.id),
+                                confirm: {
+                                  title: "Supprimer le patient",
+                                  description: `Êtes-vous sûr de vouloir supprimer le patient "${p.nom}" ? Cette action est irréversible et supprimera toutes ses consultations.`,
+                                },
+                              },
+                            ]}
                           />
                         </div>
                       </td>

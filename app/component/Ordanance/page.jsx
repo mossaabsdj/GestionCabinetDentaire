@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -770,30 +771,12 @@ export default function OrdBilanPage({
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-[var(--color-100)] text-[var(--color-700)] transition-colors"
-                                title="Modifier l'ordonnance"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEdit("ord", ord);
-                                }}
-                              >
-                                <Edit3 size={17} />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors"
-                                title="Supprimer l'ordonnance"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  confirmDelete("ord", ord);
-                                }}
-                              >
-                                <Trash2 size={17} />
-                              </Button>
+                              <RowActionsMenu
+                                actions={[
+                                  { type: "edit", onClick: () => handleOpenEdit("ord", ord) },
+                                  { type: "delete", onClick: () => confirmDelete("ord", ord) },
+                                ]}
+                              />
                             </div>
                           </td>
                         </tr>
@@ -940,30 +923,12 @@ export default function OrdBilanPage({
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-[var(--color-100)] text-[var(--color-700)] transition-colors"
-                                title="Modifier le bilan"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEdit("bilan", bilan);
-                                }}
-                              >
-                                <Edit3 size={17} />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors"
-                                title="Supprimer le bilan"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  confirmDelete("bilan", bilan);
-                                }}
-                              >
-                                <Trash2 size={17} />
-                              </Button>
+                              <RowActionsMenu
+                                actions={[
+                                  { type: "edit", onClick: () => handleOpenEdit("bilan", bilan) },
+                                  { type: "delete", onClick: () => confirmDelete("bilan", bilan) },
+                                ]}
+                              />
                             </div>
                           </td>
                         </tr>
@@ -1152,30 +1117,12 @@ export default function OrdBilanPage({
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-[var(--color-100)] text-[var(--color-700)] transition-colors"
-                                title="Modifier la justification"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenEdit("justif", justif);
-                                }}
-                              >
-                                <Edit3 size={17} />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors"
-                                title="Supprimer la justification"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  confirmDelete("justif", justif);
-                                }}
-                              >
-                                <Trash2 size={17} />
-                              </Button>
+                              <RowActionsMenu
+                                actions={[
+                                  { type: "edit", onClick: () => handleOpenEdit("justif", justif) },
+                                  { type: "delete", onClick: () => confirmDelete("justif", justif) },
+                                ]}
+                              />
                             </div>
                           </td>
                         </tr>

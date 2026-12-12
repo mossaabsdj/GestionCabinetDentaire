@@ -1,5 +1,7 @@
 "use client";
 
+import { TreatmentNameInput } from "@/components/ui/treatment-name-input";
+import { NativeSelect } from "@/components/ui/modern-select";
 import React, { useEffect, useState } from "react";
 import {
   Save,
@@ -1388,7 +1390,7 @@ export default function NewConsultationPage({
         <DialogContent className="sm:max-w-lg rounded-2xl p-6">
           <DialogHeader className="text-left mb-2">
             <DialogTitle className="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <Activity className="w-5 h-5 text-teal-600" />
+              <Activity className="w-5 h-5 text-[var(--color-600)]" />
               Ajouter un soin dentaire
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
@@ -1404,7 +1406,7 @@ export default function NewConsultationPage({
               onClick={() => setAddTreatmentMode("existing")}
               className={`flex-1 py-2 rounded-lg transition-all ${
                 addTreatmentMode === "existing"
-                  ? "bg-white text-teal-700 shadow-sm"
+                  ? "bg-white text-[var(--color-700)] shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -1415,7 +1417,7 @@ export default function NewConsultationPage({
               onClick={() => setAddTreatmentMode("new")}
               className={`flex-1 py-2 rounded-lg transition-all ${
                 addTreatmentMode === "new"
-                  ? "bg-white text-teal-700 shadow-sm"
+                  ? "bg-white text-[var(--color-700)] shadow-sm"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
@@ -1431,7 +1433,7 @@ export default function NewConsultationPage({
                 </label>
                 {loadingTraitements ? (
                   <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-xl text-xs text-slate-500">
-                    <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[var(--color-600)]" />
                     Chargement des traitements...
                   </div>
                 ) : patientTraitements.length === 0 ? (
@@ -1448,10 +1450,10 @@ export default function NewConsultationPage({
                     </Button>
                   </div>
                 ) : (
-                  <select
+                  <NativeSelect
                     value={selectedExistingId}
                     onChange={(e) => setSelectedExistingId(e.target.value)}
-                    className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 bg-white"
+                    className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-400)] bg-white"
                   >
                     <option value="">
                       -- Choisissez un traitement ({patientTraitements.length})
@@ -1464,7 +1466,7 @@ export default function NewConsultationPage({
                         DZD
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 )}
               </div>
 
@@ -1476,7 +1478,7 @@ export default function NewConsultationPage({
                   );
                   if (!sel) return null;
                   return (
-                    <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-xl text-xs text-teal-900 grid grid-cols-3 gap-2 text-center">
+                    <div className="p-3 bg-[var(--color-50)]/70 border border-[var(--color-200)] rounded-xl text-xs text-[var(--color-900)] grid grid-cols-3 gap-2 text-center">
                       <div>
                         <span className="text-slate-500 block">Prix Total</span>
                         <span className="font-bold text-slate-800">
@@ -1512,7 +1514,7 @@ export default function NewConsultationPage({
                   type="button"
                   disabled={!selectedExistingId}
                   onClick={handleAddExistingTreatment}
-                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs"
+                  className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-xl text-xs"
                 >
                   Ajouter cet onglet de soin
                 </Button>
@@ -1525,18 +1527,16 @@ export default function NewConsultationPage({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Description du soin *
                   </label>
-                  <Input
-                    type="text"
+                  <TreatmentNameInput
                     required
-                    placeholder="Ex: Soin carie, Dévitalisation, Pose couronne..."
+                    placeholder="Ex: Soin carie, Dévitalisation, Couronne..."
                     value={newTreatmentFields.description}
-                    onChange={(e) =>
+                    onChange={(v) =>
                       setNewTreatmentFields((prev) => ({
                         ...prev,
-                        description: e.target.value,
+                        description: v,
                       }))
                     }
-                    className="h-10 rounded-xl bg-white text-xs"
                   />
                 </div>
                 <div>
@@ -1607,7 +1607,7 @@ export default function NewConsultationPage({
                     parseFloat(newTreatmentFields.prixTotal) <= 0
                   }
                   onClick={handleAddNewTreatment}
-                  className="bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-[var(--color-600)] hover:bg-[var(--color-700)] text-white rounded-xl text-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Créer et ajouter cet onglet
                 </Button>

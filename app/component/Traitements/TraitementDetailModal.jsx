@@ -1,5 +1,6 @@
 "use client";
 
+import { TreatmentNameInput } from "@/components/ui/treatment-name-input";
 import React, { useState, useEffect } from "react";
 import {
   Dialog,
@@ -325,11 +326,16 @@ export default function TraitementDetailModal({
           {isEditing && (
             <motion.form
               onSubmit={handleSaveEdit}
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
+              initial={{ opacity: 0, height: 0, overflow: "hidden" }}
+              animate={{
+                opacity: 1,
+                height: "auto",
+                // visible une fois ouvert, pour ne pas couper la liste de suggestions
+                transitionEnd: { overflow: "visible" },
+              }}
+              exit={{ opacity: 0, height: 0, overflow: "hidden" }}
               transition={{ duration: 0.2 }}
-              className="overflow-hidden border-b border-[var(--color-200)] bg-[var(--color-50)]/50"
+              className="relative z-10 border-b border-[var(--color-200)] bg-[var(--color-50)]/50"
             >
               <div className="p-4 space-y-4">
                 <div className="flex items-center justify-between">
@@ -351,17 +357,14 @@ export default function TraitementDetailModal({
                     <Label className="text-[var(--color-700)] font-medium">
                       Description / Libellé *
                     </Label>
-                    <Input
+                    <TreatmentNameInput
                       required
                       value={editForm.description}
-                      onChange={(e) =>
-                        setEditForm((p) => ({
-                          ...p,
-                          description: e.target.value,
-                        }))
+                      onChange={(v) =>
+                        setEditForm((p) => ({ ...p, description: v }))
                       }
-                      placeholder="Ex: Traitement endodontique molaire..."
-                      className="mt-1 border-[var(--color-200)] focus:ring-2 focus:ring-[var(--color-400)] bg-white"
+                      placeholder="Ex: Dévitalisation, Couronne, Détartrage..."
+                      className="mt-1"
                     />
                   </div>
 

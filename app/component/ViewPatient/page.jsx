@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
 import { useState, useEffect, useMemo } from "react";
 import {
   Dialog,
@@ -717,7 +718,7 @@ export default function PatientModal({ open, onClose, patient = {} }) {
                         <Label className="text-xs font-semibold text-gray-700">
                           Sexe *
                         </Label>
-                        <select
+                        <NativeSelect
                           className="w-full border rounded-md p-2 text-sm focus:ring-2 focus:ring-[var(--color-500)] bg-white"
                           value={formData.sexe}
                           onChange={(e) => handleChange("sexe", e.target.value)}
@@ -725,7 +726,7 @@ export default function PatientModal({ open, onClose, patient = {} }) {
                           <option value="">Sélectionner...</option>
                           <option value="garçon">Garçon</option>
                           <option value="fille">Fille</option>
-                        </select>
+                        </NativeSelect>
                       </div>
 
                       <div className="space-y-1.5">
@@ -746,7 +747,7 @@ export default function PatientModal({ open, onClose, patient = {} }) {
                         <Label className="text-xs font-semibold text-gray-700">
                           Groupe sanguin
                         </Label>
-                        <select
+                        <NativeSelect
                           className="w-full border rounded-md p-2 text-sm focus:ring-2 focus:ring-[var(--color-500)] bg-white"
                           value={formData.groupeSanguin}
                           onChange={(e) =>
@@ -759,7 +760,7 @@ export default function PatientModal({ open, onClose, patient = {} }) {
                               {bg.label}
                             </option>
                           ))}
-                        </select>
+                        </NativeSelect>
                       </div>
 
                       <div className="space-y-1.5">

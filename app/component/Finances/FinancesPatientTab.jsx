@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   CreditCard,
@@ -1013,14 +1015,11 @@ export default function FinancesPatientTab({
                       </td>
 
                       <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTargetId(p.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Supprimer ce paiement"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        <RowActionsMenu
+                          actions={[
+                            { type: "delete", onClick: () => setDeleteTargetId(p.id) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -1127,7 +1126,7 @@ export default function FinancesPatientTab({
                     Tous les soins de ce patient sont intégralement réglés.
                   </div>
                 ) : (
-                  <select
+                  <NativeSelect
                     value={selectedTraitementId}
                     onChange={(e) => {
                       setSelectedTraitementId(e.target.value);
@@ -1143,7 +1142,7 @@ export default function FinancesPatientTab({
                         DZD
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 )}
               </div>
             ) : (
@@ -1157,7 +1156,7 @@ export default function FinancesPatientTab({
                     réglées.
                   </div>
                 ) : (
-                  <select
+                  <NativeSelect
                     value={selectedConsultationId}
                     onChange={(e) => {
                       setSelectedConsultationId(e.target.value);
@@ -1179,7 +1178,7 @@ export default function FinancesPatientTab({
                         {(c.resteAPayer || 0).toLocaleString("fr-FR")} DZD
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 )}
               </div>
             )}

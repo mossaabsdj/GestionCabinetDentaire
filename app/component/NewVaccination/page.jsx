@@ -1,5 +1,6 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
 import { useState, useEffect } from "react";
 import { Syringe, Plus, AlertCircle } from "lucide-react";
 import {
@@ -193,7 +194,7 @@ export default function AddVaccinationButton({
                 Vaccin *
               </Label>
               <div className="flex gap-2 mt-1">
-                <select
+                <NativeSelect
                   className="flex-1 h-12 border rounded-xl px-3 text-gray-700 focus:ring-2 focus:ring-[var(--color-500)]"
                   value={selectedVaccine}
                   onChange={(e) => setSelectedVaccine(e.target.value)}
@@ -204,7 +205,7 @@ export default function AddVaccinationButton({
                       {v.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
                 <Button
                   type="button"
                   onClick={() => setShowAddVaccine(!showAddVaccine)}

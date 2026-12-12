@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import React, { useState, useEffect } from "react";
 import {
   Receipt,
@@ -564,24 +565,12 @@ export default function DepensesPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleOpenEdit(dep)}
-                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-[var(--color-700)] hover:bg-[var(--color-50)]"
-                            title="Modifier"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDeleteExpense(dep.id)}
-                            className="h-8 w-8 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
+                          <RowActionsMenu
+                            actions={[
+                              { type: "edit", onClick: () => handleOpenEdit(dep) },
+                              { type: "delete", onClick: () => handleDeleteExpense(dep.id) },
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useEffect, useState, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Syringe, CalendarClock, AlertCircle, Trash2 } from "lucide-react";
@@ -206,20 +207,11 @@ export default function Vaccination({
                       )}
                     </td>
                     <td className="px-6 py-4 text-center">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="group h-9 w-9 rounded-full border border-red-200 bg-red-50/50 
-                    hover:bg-red-100 hover:border-red-300 transition-all duration-300 shadow-sm
-                    hover:shadow-md"
-                        onClick={() => {
-                          setSelectedVaccine(vaccine);
-                          setOpenDialog(true);
-                        }}
-                        title="Supprimer"
-                      >
-                        <Trash2 className="w-4 h-4 text-red-500 group-hover:scale-110 transition-transform duration-300" />
-                      </Button>
+                      <RowActionsMenu
+                        actions={[
+                          { type: "delete", onClick: () => { setSelectedVaccine(vaccine); setOpenDialog(true); } },
+                        ]}
+                      />
                     </td>
                   </tr>
                 ))

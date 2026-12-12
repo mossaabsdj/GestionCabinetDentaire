@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useState, useMemo, useEffect } from "react";
 import {
   Search,
@@ -19,7 +20,6 @@ import {
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import DialogPage from "@/app/component/DialogPage/page";
 import AlertModal from "@/app/component/success/page";
 import VaccinationModal from "@/app/component/VaccinationModal/page";
 
@@ -603,11 +603,17 @@ export default function VaccinationsPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end">
-                          <DialogPage
-                            title="Supprimer le vaccin"
-                            triggerText="Supprimer"
-                            description={`Êtes-vous sûr de vouloir supprimer "${v.name}" ? Cette action est irréversible.`}
-                            onConfirm={() => handleDelete(v.id)}
+                          <RowActionsMenu
+                            actions={[
+                              {
+                                type: "delete",
+                                onClick: () => handleDelete(v.id),
+                                confirm: {
+                                  title: "Supprimer le vaccin",
+                                  description: `Êtes-vous sûr de vouloir supprimer "${v.name}" ? Cette action est irréversible.`,
+                                },
+                              },
+                            ]}
                           />
                         </div>
                       </td>

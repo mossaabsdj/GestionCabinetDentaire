@@ -1,5 +1,7 @@
 "use client";
 
+import { NativeSelect } from "@/components/ui/modern-select";
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useEffect, useState, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -390,19 +392,11 @@ export default function Analyses({
                             {isImg ? "Aperçu" : "Ouvrir"}
                           </button>
 
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              confirmDelete(file);
-                            }}
-                            className="group h-8 w-8 inline-flex items-center justify-center
-                              rounded-lg border border-red-200 bg-red-50/60 text-red-500
-                              hover:bg-red-100 hover:border-red-300 hover:text-red-600
-                              shadow-sm transition-all duration-200"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 group-hover:scale-110 transition-transform duration-200" />
-                          </button>
+                          <RowActionsMenu
+                            actions={[
+                              { type: "delete", onClick: () => confirmDelete(file) },
+                            ]}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -435,7 +429,7 @@ export default function Analyses({
           <form onSubmit={handleSubmit} className="space-y-4 mt-2">
             <div>
               <Label className="text-sm font-medium">Type (Radio / Bilan)</Label>
-              <select
+              <NativeSelect
                 value={formData.type}
                 onChange={(e) =>
                   setFormData({ ...formData, type: e.target.value })
@@ -446,7 +440,7 @@ export default function Analyses({
                 <option value="">Sélectionner le type</option>
                 <option value="Radio">Radio (Cliché, Panoramique, etc.)</option>
                 <option value="Bilan">Bilan (Analyse de laboratoire, PDF)</option>
-              </select>
+              </NativeSelect>
             </div>
 
             <div>

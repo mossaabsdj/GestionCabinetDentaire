@@ -1,5 +1,6 @@
 "use client";
 
+import { RowActionsMenu } from "@/components/ui/row-actions-menu";
 import { useState, useMemo, useEffect } from "react";
 import {
   Search,
@@ -30,7 +31,6 @@ import {
   DialogTrigger,
   DialogClose,
 } from "@/components/ui/dialog";
-import DialogPage from "@/app/component/DialogPage/page";
 import AlertModal from "@/app/component/success/page";
 
 import {
@@ -658,11 +658,17 @@ export default function BilansPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center justify-end">
-                          <DialogPage
-                            title="Supprimer le bilan"
-                            triggerText="Supprimer"
-                            description={`Êtes-vous sûr de vouloir supprimer "${b.nom}" ? Cette action est irréversible.`}
-                            onConfirm={() => handleDelete(b.id)}
+                          <RowActionsMenu
+                            actions={[
+                              {
+                                type: "delete",
+                                onClick: () => handleDelete(b.id),
+                                confirm: {
+                                  title: "Supprimer le bilan",
+                                  description: `Êtes-vous sûr de vouloir supprimer "${b.nom}" ? Cette action est irréversible.`,
+                                },
+                              },
+                            ]}
                           />
                         </div>
                       </td>
