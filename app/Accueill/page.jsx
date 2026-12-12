@@ -430,8 +430,7 @@ export default function DashboardPage() {
           ))}
         </motion.div>
 
-        {/* === FINANCES === */}
-        <motion.div variants={fadeIn} className="mb-3 flex items-center gap-2">
+        {/* === FINANCES <motion.div variants={fadeIn} className="mb-3 flex items-center gap-2">
           <Wallet className="h-5 w-5 text-[var(--color-600)]" />
           <h2 className="text-lg font-semibold text-gray-900">Finances</h2>
         </motion.div>
@@ -465,7 +464,8 @@ export default function DashboardPage() {
               </Card>
             </motion.div>
           ))}
-        </motion.div>
+        </motion.div> === */}
+       
 
         <motion.div variants={fadeIn} className="mb-10">
           <Card className="border border-gray-200">
