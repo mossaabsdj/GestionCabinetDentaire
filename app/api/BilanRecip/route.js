@@ -125,16 +125,14 @@ export async function PUT(request) {
       );
     }
 
-    // 🧹 Delete old items before recreating them
-    await prisma.bilanItem.deleteMany({
-      where: { bilanRecipId: Number(id) },
-    });
+    if (!Array.isArray(items)) return NextResponse.json({ error: "Liste manquante" }, { status: 400 });
 
     // 🧩 Update only the items list
     const updatedBilanRecip = await prisma.bilanRecip.update({
       where: { id: Number(id) },
       data: {
         items: {
+          deleteMany: {},
           create:
             items.map((it) => ({
               bilanId: Number(it.bilanId || it.id),
@@ -154,6 +152,7 @@ export async function PUT(request) {
 
     return NextResponse.json(updatedBilanRecip, { status: 200 });
   } catch (error) {
+    if (error.code === "P2003") return NextResponse.json({ error: "Reference invalide" }, { status: 400 });
     console.error("❌ Error updating BilanRecip:", error);
     return NextResponse.json(
       { error: "Erreur lors de la mise à jour du bilan reçu." },

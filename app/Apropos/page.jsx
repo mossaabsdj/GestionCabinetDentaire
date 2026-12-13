@@ -288,7 +288,7 @@ const CAROUSEL_SLIDES = [
     badge: "Statistiques & Finances",
     icon: TrendingUp,
     color: "from-indigo-600 to-blue-500",
-    image: "/apropos/Stats.PNG",
+    image: "/apropos/Stats.png",
   },
   {
     id: 9,
@@ -308,7 +308,7 @@ const CAROUSEL_SLIDES = [
     badge: "Dépenses & Fournitures",
     icon: Receipt,
     color: "from-amber-600 to-rose-500",
-    image: "/apropos/depenses.PNG",
+    image: "/apropos/depenses.png",
   },
   {
     id: 4,
@@ -318,7 +318,7 @@ const CAROUSEL_SLIDES = [
     badge: "Versements & Crédits",
     icon: DollarSign,
     color: "from-teal-600 to-emerald-700",
-    image: "/apropos/credit.PNG",
+    image: "/apropos/credit.png",
   },
   {
     id: 5,

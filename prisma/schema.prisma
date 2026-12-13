@@ -61,6 +61,8 @@ model Patient {
 }
 
 model Consultation {
+  sessionPayments Paiement[] @relation("SessionPayments")
+  createdAppointments RendezVous[] @relation("CreatedAppointments")
   id                        Int                      @id @default(autoincrement())
   patientId                 Int
   patient                   Patient                  @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -81,6 +83,9 @@ model Consultation {
 }
 
 model RendezVous {
+  createdByConsultationId Int?
+  createdByConsultation Consultation? @relation("CreatedAppointments", fields: [createdByConsultationId], references: [id], onDelete: SetNull)
+  @@index([createdByConsultationId])
   id            Int            @id @default(autoincrement())
   date          DateTime
   description   String?
@@ -135,7 +140,7 @@ model OrdonnanceItem {
   ordonnanceId Int
   ordonnance   Ordonnance @relation(fields: [ordonnanceId], references: [id], onDelete: Cascade)
   medicamentId Int
-  medicament   Medicament @relation(fields: [medicamentId], references: [id], onDelete: Cascade)
+  medicament   Medicament @relation(fields: [medicamentId], references: [id], onDelete: Restrict)
   dosage       String?
   frequence    String?
   duree        String?
@@ -181,7 +186,7 @@ model BilanItem {
   bilanRecipId Int
   bilanRecip   BilanRecip @relation(fields: [bilanRecipId], references: [id], onDelete: Cascade)
   bilanId      Int
-  bilan        Bilan      @relation(fields: [bilanId], references: [id], onDelete: Cascade)
+  bilan        Bilan      @relation(fields: [bilanId], references: [id], onDelete: Restrict)
   resultat     String?
   remarque     String?
 }
@@ -201,7 +206,7 @@ model BilanTypeItem {
   bilanTypeId Int
   bilanType   BilanType @relation(fields: [bilanTypeId], references: [id], onDelete: Cascade)
   bilanId     Int
-  bilan       Bilan     @relation(fields: [bilanId], references: [id], onDelete: Cascade)
+  bilan       Bilan     @relation(fields: [bilanId], references: [id], onDelete: Restrict)
   remarque    String?
 }
 
@@ -220,7 +225,7 @@ model RecetteTypeItem {
   recetteId    Int
   recette      RecetteType @relation(fields: [recetteId], references: [id], onDelete: Cascade)
   medicamentId Int
-  medicament   Medicament  @relation(fields: [medicamentId], references: [id], onDelete: Cascade)
+  medicament   Medicament  @relation(fields: [medicamentId], references: [id], onDelete: Restrict)
   dosage       String?
   frequence    String?
   duree        String?
@@ -247,6 +252,7 @@ model Traitement {
 }
 
 model ConsultationTraitement {
+  createdHere Boolean @default(false)
   id             Int          @id @default(autoincrement())
   consultationId Int
   consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
@@ -261,6 +267,9 @@ model ConsultationTraitement {
 // ====================
 
 model Paiement {
+  sessionConsultationId Int?
+  sessionConsultation Consultation? @relation("SessionPayments", fields: [sessionConsultationId], references: [id], onDelete: Cascade)
+  @@index([sessionConsultationId])
   id             Int           @id @default(autoincrement())
   patientId      Int
   patient        Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)

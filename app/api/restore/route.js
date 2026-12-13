@@ -1137,6 +1137,7 @@ function validateAndPrepareRestoreData(data) {
     prepared.RendezVous.push({
       ...(id !== undefined ? { id } : {}),
       date,
+      createdByConsultationId: parseOptionalPositiveInt(rdv.createdByConsultationId, "RendezVous.createdByConsultationId"),
       description: parseOptionalString(rdv.description, null),
       note: parseOptionalString(rdv.note, null),
       patientId,
@@ -1367,6 +1368,9 @@ function validateAndPrepareRestoreData(data) {
         traitementId,
         consultationId,
         montant,
+        ...(p.sessionConsultationId !== undefined && {
+          sessionConsultationId: parseOptionalPositiveInt(p.sessionConsultationId, "Paiement.sessionConsultationId"),
+        }),
         note: parseOptionalString(p.note, null),
         ...(date ? { date } : {}),
         ...(createdAt ? { createdAt } : {}),
@@ -1463,11 +1467,32 @@ function validateAndPrepareRestoreData(data) {
       ...(id !== undefined ? { id } : {}),
       consultationId,
       traitementId,
+      createdHere: ct.createdHere === true,
       acteRealise: parseOptionalString(ct.acteRealise, null),
       ...(createdAt ? { createdAt } : {}),
     });
   });
 
+  const visits = new Map(prepared.Consultation.map(c => [c.id, c.patientId]));
+  const links = new Set(prepared.ConsultationTraitement.map(ct => ct.consultationId + ":" + ct.traitementId));
+  for (const row of prepared.RendezVous) {
+    if (row.createdByConsultationId && visits.get(row.createdByConsultationId) !== row.patientId) {
+      throw new RestoreValidationError("Rendez-vous incompatible avec la consultation");
+    }
+  }
+  for (const p of prepared.Paiement) {
+    // Older exports only have the generated session marker.
+    if (p.sessionConsultationId === undefined && !p.consultationId && p.traitementId) {
+      const match = p.note?.match(/^(?:Séance consultation #(\d+))$| \(Séance consultation #(\d+)\)$/);
+      const id = Number(match?.[1] || match?.[2]);
+      if (visits.get(id) === p.patientId && links.has(id + ":" + p.traitementId)) {
+        p.sessionConsultationId = id;
+      }
+    }
+    if (p.sessionConsultationId && visits.get(p.sessionConsultationId) !== p.patientId) {
+      throw new RestoreValidationError("Versement incompatible avec la consultation");
+    }
+  }
   return prepared;
 }
 
@@ -1677,13 +1702,25 @@ export async function POST(req) {
         }
 
         // 5b. Restore backup records in parent-to-child dependency order using create (preserving IDs)
+        const appointmentOrigins = [];
         for (const modelName of INSERTION_ORDER) {
           if (!hasModelDelegate(tx, modelName)) continue;
           const delegate = MODEL_META[modelName].delegate;
           const rows = preparedRecords[modelName];
           for (const rowData of rows) {
-            await tx[delegate].create({ data: rowData });
+            // Appointments are inserted before consultations. Link their origins afterwards.
+            if (modelName === "RendezVous" && rowData.createdByConsultationId) {
+              const { createdByConsultationId, ...data } = rowData;
+              const { id } = await tx.rendezVous.create({ data });
+              appointmentOrigins.push({ id, createdByConsultationId });
+            } else {
+              await tx[delegate].create({ data: rowData });
+            }
           }
+        }
+
+        for (const { id, createdByConsultationId } of appointmentOrigins) {
+          await tx.rendezVous.update({ where: { id }, data: { createdByConsultationId } });
         }
 
         // 5c. Verify counts, preserved IDs, and relationship integrity before commit

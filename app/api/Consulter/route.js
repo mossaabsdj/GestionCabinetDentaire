@@ -1,4 +1,5 @@
-import { paymentFilterForVisit, belongsToVisit } from "@/lib/visit-payments.mjs";
+import { paymentFilterForVisit } from "@/lib/visit-payments.mjs";
+import { lockPatient, checkTreatment, PaymentError } from "@/lib/payment-lock";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import fs from "fs";
@@ -70,20 +71,8 @@ export async function POST(req) {
 
     const consultDate = data.createdAt ? new Date(data.createdAt) : new Date();
 
-    // Auto-create RendezVous if provided at top-level
-    let rendezVousId = data.rendezVousId ? Number(data.rendezVousId) : null;
-
-    if (!rendezVousId && data.rendezVousDate) {
-      const rendezVous = await prisma.rendezVous.create({
-        data: {
-          patientId: Number(data.patientId),
-          traitementId: data.rendezVousTraitementId ? Number(data.rendezVousTraitementId) : null,
-          date: new Date(data.rendezVousDate),
-          description: data.rendezVousDescription || "Consultation programmée",
-        },
-      });
-      rendezVousId = rendezVous.id;
-    }
+    const patientId = Number(data.patientId);
+    const rendezVousId = data.rendezVousId ? Number(data.rendezVousId) : null;
 
     const hasTreatments = Array.isArray(data.traitements) && data.traitements.length > 0;
     let consultationPrix = 0;
@@ -99,6 +88,10 @@ export async function POST(req) {
     }
 
     const consultation = await prisma.$transaction(async (tx) => {
+      await lockPatient(tx, patientId);
+      if (rendezVousId && !(await tx.rendezVous.findFirst({ where: { id: rendezVousId, patientId } }))) {
+        throw new PaymentError("Rendez-vous incompatible avec ce patient");
+      }
       const createdConsult = await tx.consultation.create({
         data: {
           patientId: Number(data.patientId),
@@ -185,6 +178,25 @@ export async function POST(req) {
         },
       });
 
+      if (!rendezVousId && data.rendezVousDate) {
+        const traitementId = data.rendezVousTraitementId ? Number(data.rendezVousTraitementId) : null;
+        if (traitementId) await checkTreatment(tx, patientId, traitementId);
+        const appointment = await tx.rendezVous.create({
+          data: {
+            patientId,
+            traitementId,
+            createdByConsultationId: createdConsult.id,
+            date: new Date(data.rendezVousDate),
+            description: data.rendezVousDescription || "Consultation programm\u00e9e",
+          },
+        });
+        await tx.consultation.update({
+          where: { id: createdConsult.id },
+          data: { rendezVousId: appointment.id },
+        });
+      }
+
+      const sessionTreatments = new Set();
       // Handle attached treatments
       if (Array.isArray(data.traitements) && data.traitements.length > 0) {
         for (const tr of data.traitements) {
@@ -193,11 +205,11 @@ export async function POST(req) {
             : null;
 
           // If new treatment creation requested
-          if (!targetTraitementId && (tr.nouveauTraitement || tr.prixTotal)) {
+          if (!tr.traitementId && (tr.nouveauTraitement || tr.prixTotal)) {
             const desc = (tr.nouveauTraitement?.description || tr.description || "").trim();
             const p = parseFloat(tr.nouveauTraitement?.prixTotal ?? tr.prixTotal);
             if (isNaN(p) || p <= 0) {
-              throw new Error(
+              throw new PaymentError(
                 `Le prix total est obligatoire pour le traitement "${desc}".`
               );
             }
@@ -213,50 +225,51 @@ export async function POST(req) {
             targetTraitementId = newT.id;
           }
 
-          if (targetTraitementId) {
-            // Create session link with act performed
-            await tx.consultationTraitement.create({
+          if (!targetTraitementId) throw new PaymentError("Traitement invalide");
+          await checkTreatment(tx, patientId, targetTraitementId, Number(tr.versement?.montant));
+          sessionTreatments.add(targetTraitementId);
+          // Create session link with act performed
+          await tx.consultationTraitement.create({
+            data: {
+              consultationId: createdConsult.id,
+              traitementId: targetTraitementId,
+              createdHere: !tr.traitementId,
+              acteRealise: tr.acteRealise?.trim() || null,
+            },
+          });
+
+          // Optional session versement
+          if (tr.versement && Number(tr.versement.montant) > 0) {
+            const montant = parseFloat(tr.versement.montant);
+            const customNote = tr.versement.note?.trim();
+            await tx.paiement.create({
               data: {
-                consultationId: createdConsult.id,
+                patientId: Number(data.patientId),
                 traitementId: targetTraitementId,
-                acteRealise: tr.acteRealise?.trim() || null,
+                montant,
+                sessionConsultationId: createdConsult.id,
+                note: customNote || null,
+                date: tr.versement.date
+                  ? new Date(tr.versement.date)
+                  : consultDate,
               },
             });
+          }
 
-            // Optional session versement
-            if (tr.versement && Number(tr.versement.montant) > 0) {
-              const montant = parseFloat(tr.versement.montant);
-              const customNote = tr.versement.note?.trim();
-              const paymentNote = customNote
-                ? `${customNote} (Séance consultation #${createdConsult.id})`
-                : `Séance consultation #${createdConsult.id}`;
-              await tx.paiement.create({
-                data: {
-                  patientId: Number(data.patientId),
-                  traitementId: targetTraitementId,
-                  montant,
-                  note: paymentNote,
-                  date: tr.versement.date
-                    ? new Date(tr.versement.date)
-                    : consultDate,
-                },
-              });
-            }
-
-            // Optional next appointment for this treatment
-            if (tr.rendezVous && tr.rendezVous.date) {
-              await tx.rendezVous.create({
-                data: {
-                  patientId: Number(data.patientId),
-                  traitementId: targetTraitementId,
-                  date: new Date(tr.rendezVous.date),
-                  description:
-                    tr.rendezVous.description?.trim() ||
-                    `Prochaine séance de soin (Consultation #${createdConsult.id})`,
-                  note: tr.rendezVous.note?.trim() || null,
-                },
-              });
-            }
+          // Optional next appointment for this treatment
+          if (tr.rendezVous && tr.rendezVous.date) {
+            await tx.rendezVous.create({
+              data: {
+                patientId: Number(data.patientId),
+                traitementId: targetTraitementId,
+                createdByConsultationId: createdConsult.id,
+                date: new Date(tr.rendezVous.date),
+                description:
+                  tr.rendezVous.description?.trim() ||
+                  `Prochaine séance de soin (Consultation #${createdConsult.id})`,
+                note: tr.rendezVous.note?.trim() || null,
+              },
+            });
           }
         }
       }
@@ -291,21 +304,17 @@ export async function POST(req) {
           },
         });
       } else if (hasTreatments && data.versement && Number(data.versement.montant) > 0) {
-        // Fallback for top-level treatment versement if treatments selected
-        const montant = parseFloat(data.versement.montant);
-        const customNote = data.versement.note?.trim();
-        const paymentNote = customNote
-          ? `${customNote} (Séance consultation #${createdConsult.id})`
-          : `Séance consultation #${createdConsult.id}`;
+        const montant = Number(data.versement.montant);
+        const traitementId = Number(data.versement.traitementId || (sessionTreatments.size === 1 && [...sessionTreatments][0]));
+        if (!sessionTreatments.has(traitementId)) throw new PaymentError("Traitement absent de cette consultation");
+        await checkTreatment(tx, patientId, traitementId, montant);
         await tx.paiement.create({
           data: {
-            patientId: Number(data.patientId),
-            traitementId: data.versement.traitementId
-              ? Number(data.versement.traitementId)
-              : null,
-            consultationId: null,
+            patientId,
+            traitementId,
+            sessionConsultationId: createdConsult.id,
             montant,
-            note: paymentNote,
+            note: data.versement.note?.trim() || null,
             date: data.versement.date
               ? new Date(data.versement.date)
               : consultDate,
@@ -349,6 +358,7 @@ export async function POST(req) {
 
     return NextResponse.json(consultation);
   } catch (error) {
+    if (error instanceof PaymentError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("POST consultation error:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to create consultation" },
@@ -383,106 +393,107 @@ export async function PUT(req) {
       );
     }
 
-    // ✅ Build main consultation update data
-    const updateData = {
-      ...(patientId !== undefined && {
-        patient: { connect: { id: Number(patientId) } },
-      }),
-      ...(note !== undefined && { note }),
-      ...(data.prix !== undefined && { prix: parseFloat(data.prix) || 0 }),
-      ...(motifDeConsultation !== undefined && { motifDeConsultation }),
-      ...(typeof justification === "string" && { justification }),
-      ...(createdAt && { createdAt: new Date(createdAt) }),
-    };
-
-    // ✅ Handle RendezVous (update or create)
-    if (rendezVousDate || rendezVousDescription) {
-      if (rendezVousId) {
-        // Update existing rendezvous
-        await prisma.rendezVous.update({
-          where: { id: Number(rendezVousId) },
-          data: {
-            ...(rendezVousDate && { date: new Date(rendezVousDate) }),
-            description: rendezVousDescription || "",
-          },
-        });
-      } else {
-        // Create a new rendezvous
-        const newRendezVous = await prisma.rendezVous.create({
-          data: {
-            date: rendezVousDate ? new Date(rendezVousDate) : new Date(),
-            description: rendezVousDescription || "",
-          },
-        });
-        updateData.rendezVous = { connect: { id: newRendezVous.id } };
+    return await prisma.$transaction(async (tx) => {
+      const visit = await tx.consultation.findUnique({ where: { id: Number(id) } });
+      if (!visit) return NextResponse.json({ error: "Consultation introuvable" }, { status: 404 });
+      if (patientId !== undefined && Number(patientId) !== visit.patientId) {
+        return NextResponse.json({ error: "Patient incompatible" }, { status: 400 });
       }
-    } else if (rendezVousId) {
-      // Clear existing rendezvous
-      updateData.rendezVous = { disconnect: true }; // or delete if you want to remove
-    }
+      // ✅ Build main consultation update data
+      const updateData = {
+        ...(patientId !== undefined && {
+          patient: { connect: { id: Number(patientId) } },
+        }),
+        ...(note !== undefined && { note }),
+        ...(data.prix !== undefined && { prix: parseFloat(data.prix) || 0 }),
+        ...(motifDeConsultation !== undefined && { motifDeConsultation }),
+        ...(typeof justification === "string" && { justification }),
+        ...(createdAt && { createdAt: new Date(createdAt) }),
+      };
 
-    // ✅ Handle Justification update / upsert
-    const justifPayload =
-      justificationRecord ||
-      (typeof justification === "object" && justification !== null
-        ? justification
-        : undefined);
-    if (justifPayload !== undefined) {
-      if (justifPayload && justifPayload.texte) {
-        const resolvedPatientId = patientId
-          ? Number(patientId)
-          : (
-              await prisma.consultation.findUnique({
-                where: { id: Number(id) },
-                select: { patientId: true },
-              })
-            )?.patientId;
-        await prisma.justification.upsert({
-          where: { consultationId: Number(id) },
-          create: {
-            consultationId: Number(id),
-            patientId: Number(resolvedPatientId),
-            texte: justifPayload.texte,
-          },
-          update: {
-            texte: justifPayload.texte,
-          },
-        });
-      } else if (justifPayload === null) {
-        await prisma.justification.deleteMany({
-          where: { consultationId: Number(id) },
-        });
+      // ✅ Handle RendezVous (update or create)
+      if (rendezVousDate || rendezVousDescription) {
+        if (rendezVousId) {
+          // Update existing rendezvous
+          await tx.rendezVous.update({
+            where: { id: Number(rendezVousId), patientId: visit.patientId },
+            data: {
+              ...(rendezVousDate && { date: new Date(rendezVousDate) }),
+              description: rendezVousDescription || "",
+            },
+          });
+        } else {
+          // Create a new rendezvous
+          const newRendezVous = await tx.rendezVous.create({
+            data: {
+              patientId: visit.patientId,
+              createdByConsultationId: visit.id,
+              date: rendezVousDate ? new Date(rendezVousDate) : new Date(),
+              description: rendezVousDescription || "",
+            },
+          });
+          updateData.rendezVous = { connect: { id: newRendezVous.id } };
+        }
+      } else if (rendezVousId) {
+        // Clear existing rendezvous
+        updateData.rendezVous = { disconnect: true }; // or delete if you want to remove
       }
-    }
 
-    // ✅ Update consultation with new data
-    const updated = await prisma.consultation.update({
-      where: { id: Number(id) },
-      data: updateData,
-      include: {
-        patient: { select: { id: true, dateDeNaissance: true } },
-        rendezVous: true,
-        paiements: true,
-        justificationRecord: true,
-        ordonnance: {
-          include: {
-            items: {
-              include: { medicament: true },
+      // ✅ Handle Justification update / upsert
+      const justifPayload =
+        justificationRecord ||
+        (typeof justification === "object" && justification !== null
+          ? justification
+          : undefined);
+      if (justifPayload !== undefined) {
+        if (justifPayload && justifPayload.texte) {
+          await tx.justification.upsert({
+            where: { consultationId: Number(id) },
+            create: {
+              consultationId: Number(id),
+              patientId: visit.patientId,
+              texte: justifPayload.texte,
+            },
+            update: {
+              texte: justifPayload.texte,
+            },
+          });
+        } else if (justifPayload === null) {
+          await tx.justification.deleteMany({
+            where: { consultationId: Number(id) },
+          });
+        }
+      }
+
+      // ✅ Update consultation with new data
+      const updated = await tx.consultation.update({
+        where: { id: Number(id) },
+        data: updateData,
+        include: {
+          patient: { select: { id: true, dateDeNaissance: true } },
+          rendezVous: true,
+          paiements: true,
+          justificationRecord: true,
+          ordonnance: {
+            include: {
+              items: {
+                include: { medicament: true },
+              },
             },
           },
-        },
-        bilanRecip: {
-          include: {
-            items: {
-              include: { bilan: true },
+          bilanRecip: {
+            include: {
+              items: {
+                include: { bilan: true },
+              },
             },
           },
+          radios: true,
         },
-        radios: true,
-      },
+      });
+
+      return NextResponse.json(updated);
     });
-
-    return NextResponse.json(updated);
   } catch (error) {
     console.error("❌ PUT consultation error:", error);
     return NextResponse.json(
@@ -507,87 +518,20 @@ export async function DELETE(req) {
 
     const consultId = Number(id);
 
-    // 1. Fetch consultation and all related records
     const consultation = await prisma.consultation.findUnique({
       where: { id: consultId },
-      include: {
-        radios: true,
-        bilansFiles: true,
-        ordonnance: { include: { items: true } },
-        bilanRecip: { include: { items: true } },
-        justificationRecord: true,
-        rendezVous: true,
-        consultationsTraitement: {
-          include: {
-            traitement: {
-              include: {
-                consultationsTraitement: true,
-                versements: true,
-                rendezVous: true,
-              },
-            },
-          },
-        },
-      },
+      include: { radios: true, bilansFiles: true },
     });
-
     if (!consultation) {
-      return NextResponse.json(
-        { error: "Consultation non trouvée" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Consultation introuvable" }, { status: 404 });
     }
 
-    const consultTime = new Date(consultation.createdAt).getTime();
-
-    // 2. Identify treatments created in this consultation
-    const createdTraitementsToDelete = [];
-    for (const ct of consultation.consultationsTraitement || []) {
-      const tr = ct.traitement;
-      if (!tr) continue;
-
-      const otherConsultations = (tr.consultationsTraitement || []).filter(
-        (otherCt) => otherCt.consultationId !== consultId
-      );
-
-      const trTime = new Date(tr.createdAt).getTime();
-      const ctTime = new Date(ct.createdAt).getTime();
-
-      // Treatment was created during this consultation session if:
-      // - It has no other consultations attached, AND
-      // - Either its creation time matches the consultation (within 15 min) or its link time (within 2 min)
-      const isCreatedInThisVisit =
-        otherConsultations.length === 0 &&
-        (Math.abs(trTime - consultTime) <= 15 * 60 * 1000 ||
-          Math.abs(trTime - ctTime) <= 2 * 60 * 1000);
-
-      if (isCreatedInThisVisit && tr.versements.every((v) => belongsToVisit(v, consultId))) {
-        createdTraitementsToDelete.push(tr);
-      }
-    }
-
-    // 4. Identify RendezVous belonging to this consultation
-    const rendezVousToDeleteIds = new Set();
-    if (consultation.rendezVousId) {
-      rendezVousToDeleteIds.add(consultation.rendezVousId);
-    }
-    for (const tr of createdTraitementsToDelete) {
-      (tr.rendezVous || []).forEach((rdv) => rendezVousToDeleteIds.add(rdv.id));
-    }
-    const rdvTagMatches = await prisma.rendezVous.findMany({
-      where: {
-        patientId: consultation.patientId,
-        OR: [
-          { description: { contains: `#${consultId}` } },
-          { note: { contains: `#${consultId}` } },
-        ],
-      },
-      select: { id: true },
-    });
-    rdvTagMatches.forEach((r) => rendezVousToDeleteIds.add(r.id));
-
-    // 5. Execute deletion in atomic transaction
-    const deletedPaymentsCount = await prisma.$transaction(async (tx) => {
+    const counts = await prisma.$transaction(async (tx) => {
+      await lockPatient(tx, consultation.patientId);
+      const created = await tx.consultationTraitement.findMany({
+        where: { consultationId: consultId, createdHere: true },
+        select: { traitementId: true },
+      });
       const payments = await tx.paiement.deleteMany({
         where: paymentFilterForVisit(consultation.patientId, consultId),
       });
@@ -626,37 +570,28 @@ export async function DELETE(req) {
         where: { consultationId: consultId },
       });
 
-      // Delete RendezVous
-      if (rendezVousToDeleteIds.size > 0) {
-        await tx.consultation.update({
-          where: { id: consultId },
-          data: { rendezVousId: null },
-        });
-        await tx.rendezVous.deleteMany({
-          where: { id: { in: Array.from(rendezVousToDeleteIds) } },
-        });
-      }
-
-      // Delete Consultation
-      await tx.consultation.delete({
-        where: { id: consultId },
+      // Preserve independently booked appointments and those shared by another visit.
+      await tx.rendezVous.deleteMany({
+        where: {
+          patientId: consultation.patientId,
+          createdByConsultationId: consultId,
+          consultations: { none: { id: { not: consultId } } },
+        },
       });
-
-      // Delete treatments created in this consultation
-      for (const tr of createdTraitementsToDelete) {
-        // Recheck inside the transaction in case another visit or payment was added.
-        await tx.traitement.deleteMany({
-          where: {
-            id: tr.id,
-            consultationsTraitement: { none: {} },
-            versements: { none: {} },
-          },
-        });
-      }
-      return payments.count;
+      await tx.consultation.delete({ where: { id: consultId } });
+      const removed = await tx.traitement.deleteMany({
+        where: {
+          patientId: consultation.patientId,
+          id: { in: created.map((link) => link.traitementId) },
+          consultationsTraitement: { none: {} },
+          versements: { none: {} },
+          rendezVous: { none: {} },
+        },
+      });
+      return { deletedTreatmentsCount: removed.count, deletedPaymentsCount: payments.count };
     });
 
-    // 6. Safe cleanup of physical files from disk (best effort)
+    // Safe cleanup of physical files from disk (best effort)
     try {
       const uploadsDir = getUploadsDir();
       const filesToDelete = [
@@ -679,8 +614,7 @@ export async function DELETE(req) {
 
     return NextResponse.json({
       message: "Consultation et toutes ses données associées supprimées avec succès",
-      deletedTreatmentsCount: createdTraitementsToDelete.length,
-      deletedPaymentsCount,
+      ...counts,
     });
   } catch (error) {
     console.error("DELETE consultation error:", error);

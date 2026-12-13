@@ -106,10 +106,7 @@ export async function PUT(request) {
       );
     }
 
-    // 🧹 Delete existing items before updating
-    await prisma.ordonnanceItem.deleteMany({
-      where: { ordonnanceId: ordId },
-    });
+    if (!Array.isArray(items)) return NextResponse.json({ error: "Liste manquante" }, { status: 400 });
 
     // 🔁 Update ordonnance and re-create items
     const updatedOrdonnance = await prisma.ordonnance.update({
@@ -123,6 +120,7 @@ export async function PUT(request) {
               : null
             : existing.consultationId,
         items: {
+          deleteMany: {},
           create: (items || []).map((item) => ({
             medicamentId: Number(item.medicamentId || item.id),
             dosage: item.dosage || "",
@@ -141,6 +139,7 @@ export async function PUT(request) {
 
     return NextResponse.json(updatedOrdonnance);
   } catch (error) {
+    if (error.code === "P2003") return NextResponse.json({ error: "Reference invalide" }, { status: 400 });
     console.error("❌ Error updating ordonnance:", error);
     return NextResponse.json(
       { error: "Failed to update ordonnance" },

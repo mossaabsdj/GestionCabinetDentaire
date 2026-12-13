@@ -155,10 +155,22 @@ export async function DELETE(req) {
       );
     }
 
-    await prisma.bilan.delete({ where: { id: Number(id) } });
+    const removed = await prisma.bilan.deleteMany({
+      where: {
+        id: Number(id),
+        BilanItems: { none: {} },
+        bilanTypeItems: { none: {} },
+      },
+    });
+    if (!removed.count) {
+      const exists = await prisma.bilan.findUnique({ where: { id: Number(id) }, select: { id: true } });
+      if (!exists) return NextResponse.json({ error: "Introuvable" }, { status: 404 });
+      return NextResponse.json({ error: "Ce bilan est utilis\u00e9 dans un dossier ou un mod\u00e8le." }, { status: 409 });
+    }
 
     return NextResponse.json({ message: "Bilan supprimé avec succès." });
   } catch (error) {
+    if (error.code === "P2003" || error.message?.includes('code: "23001"')) return NextResponse.json({ error: "Ce bilan est utilis\u00e9 dans un dossier ou un mod\u00e8le." }, { status: 409 });
     console.error("❌ Error deleting bilan:", error);
     return NextResponse.json(
       { error: "Erreur lors de la suppression du bilan: " + error.message },

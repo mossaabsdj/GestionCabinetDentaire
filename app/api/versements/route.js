@@ -1,4 +1,4 @@
-import { editedPaymentNote } from "@/lib/visit-payments.mjs";
+import { lockPatient, PaymentError } from "@/lib/payment-lock";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -110,111 +110,100 @@ export async function POST(req) {
       );
     }
 
-    // Verify patient
-    const patient = await prisma.patient.findUnique({
-      where: { id: Number(patientId) },
-    });
-    if (!patient) {
-      return NextResponse.json(
-        { error: "Patient introuvable" },
-        { status: 404 }
-      );
-    }
+    return await prisma.$transaction(async (tx) => {
+      await lockPatient(tx, Number(patientId));
+      // 1. If linked to consultation (consultation payment)
+      let consultation = null;
+      if (consultationId) {
+        consultation = await tx.consultation.findUnique({
+          where: { id: Number(consultationId) },
+          include: { paiements: true },
+        });
 
-    // 1. If linked to consultation (consultation payment)
-    let consultation = null;
-    if (consultationId) {
-      consultation = await prisma.consultation.findUnique({
-        where: { id: Number(consultationId) },
-        include: { paiements: true },
-      });
+        if (!consultation) {
+          return NextResponse.json(
+            { error: "Consultation introuvable" },
+            { status: 404 }
+          );
+        }
 
-      if (!consultation) {
-        return NextResponse.json(
-          { error: "Consultation introuvable" },
-          { status: 404 }
+        if (consultation.patientId !== Number(patientId)) {
+          return NextResponse.json(
+            {
+              error:
+                "Cette consultation n'appartient pas au patient sélectionné. Impossible d'associer le paiement.",
+            },
+            { status: 400 }
+          );
+        }
+
+        const dejaPaye = (consultation.paiements || []).reduce(
+          (acc, v) => acc + (Number(v.montant) || 0),
+          0
         );
+        const reste = Math.max(0, (consultation.prix || 0) - dejaPaye);
+
+        if (parsedMontant > reste + 0.001) {
+          return NextResponse.json(
+            {
+              error: `Le montant (${parsedMontant.toLocaleString(
+                "fr-FR"
+              )} DZD) dépasse le reste à payer pour cette consultation (${reste.toLocaleString(
+                "fr-FR"
+              )} DZD)`,
+            },
+            { status: 400 }
+          );
+        }
       }
 
-      if (consultation.patientId !== Number(patientId)) {
-        return NextResponse.json(
-          {
-            error:
-              "Cette consultation n'appartient pas au patient sélectionné. Impossible d'associer le paiement.",
-          },
-          { status: 400 }
+      // 2. If linked to treatment, validate ownership & remaining amount
+      let traitement = null;
+      if (traitementId) {
+        traitement = await tx.traitement.findUnique({
+          where: { id: Number(traitementId) },
+          include: { versements: true },
+        });
+
+        if (!traitement) {
+          return NextResponse.json(
+            { error: "Traitement introuvable" },
+            { status: 404 }
+          );
+        }
+
+        // Check ownership
+        if (traitement.patientId !== Number(patientId)) {
+          return NextResponse.json(
+            {
+              error:
+                "Ce traitement n'appartient pas au patient sélectionné. Impossible d'associer le paiement.",
+            },
+            { status: 400 }
+          );
+        }
+
+        // Calculate remaining amount
+        const dejaPaye = (traitement.versements || []).reduce(
+          (acc, v) => acc + (Number(v.montant) || 0),
+          0
         );
+        const reste = Math.max(0, (traitement.prixTotal || 0) - dejaPaye);
+
+        if (parsedMontant > reste + 0.001) {
+          return NextResponse.json(
+            {
+              error: `Le montant (${parsedMontant.toLocaleString(
+                "fr-FR"
+              )} DZD) dépasse le reste à payer pour ce traitement (${reste.toLocaleString(
+                "fr-FR"
+              )} DZD)`,
+            },
+            { status: 400 }
+          );
+        }
       }
 
-      const dejaPaye = (consultation.paiements || []).reduce(
-        (acc, v) => acc + (Number(v.montant) || 0),
-        0
-      );
-      const reste = Math.max(0, (consultation.prix || 0) - dejaPaye);
-
-      if (parsedMontant > reste + 0.001) {
-        return NextResponse.json(
-          {
-            error: `Le montant (${parsedMontant.toLocaleString(
-              "fr-FR"
-            )} DZD) dépasse le reste à payer pour cette consultation (${reste.toLocaleString(
-              "fr-FR"
-            )} DZD)`,
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-    // 2. If linked to treatment, validate ownership & remaining amount
-    let traitement = null;
-    if (traitementId) {
-      traitement = await prisma.traitement.findUnique({
-        where: { id: Number(traitementId) },
-        include: { versements: true },
-      });
-
-      if (!traitement) {
-        return NextResponse.json(
-          { error: "Traitement introuvable" },
-          { status: 404 }
-        );
-      }
-
-      // Check ownership
-      if (traitement.patientId !== Number(patientId)) {
-        return NextResponse.json(
-          {
-            error:
-              "Ce traitement n'appartient pas au patient sélectionné. Impossible d'associer le paiement.",
-          },
-          { status: 400 }
-        );
-      }
-
-      // Calculate remaining amount
-      const dejaPaye = (traitement.versements || []).reduce(
-        (acc, v) => acc + (Number(v.montant) || 0),
-        0
-      );
-      const reste = Math.max(0, (traitement.prixTotal || 0) - dejaPaye);
-
-      if (parsedMontant > reste + 0.001) {
-        return NextResponse.json(
-          {
-            error: `Le montant (${parsedMontant.toLocaleString(
-              "fr-FR"
-            )} DZD) dépasse le reste à payer pour ce traitement (${reste.toLocaleString(
-              "fr-FR"
-            )} DZD)`,
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Create payment in transaction
-    const versement = await prisma.$transaction(async (tx) => {
       const p = await tx.paiement.create({
         data: {
           patientId: Number(patientId),
@@ -246,11 +235,10 @@ export async function POST(req) {
         },
       });
 
-      return p;
+      return NextResponse.json(p, { status: 201 });
     });
-
-    return NextResponse.json(versement, { status: 201 });
   } catch (error) {
+    if (error instanceof PaymentError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("POST /api/versements error:", error);
     return NextResponse.json(
       { error: error?.message || "Erreur lors de l'enregistrement du versement" },
@@ -275,100 +263,106 @@ export async function PUT(req) {
       );
     }
 
-    const existing = await prisma.paiement.findUnique({
-      where: { id: idNum },
-      include: {
-        traitement: { include: { versements: true } },
-        consultation: { include: { paiements: true } },
-      },
-    });
+    return await prisma.$transaction(async (tx) => {
+      const payment = await tx.paiement.findUnique({ where: { id: idNum }, select: { patientId: true } });
+      if (!payment) return NextResponse.json({ error: "Versement introuvable" }, { status: 404 });
+      await lockPatient(tx, payment.patientId);
+      const existing = await tx.paiement.findUnique({
+        where: { id: idNum },
+        include: {
+          traitement: { include: { versements: true } },
+          consultation: { include: { paiements: true } },
+        },
+      });
 
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Versement introuvable" },
-        { status: 404 }
-      );
-    }
-
-    const updateData = {};
-    if (montant !== undefined) {
-      const parsed = parseFloat(montant);
-      if (isNaN(parsed) || parsed <= 0) {
+      if (!existing) {
         return NextResponse.json(
-          { error: "Le montant doit être un nombre strictement supérieur à 0" },
-          { status: 400 }
+          { error: "Versement introuvable" },
+          { status: 404 }
         );
       }
 
-      if (existing.traitement) {
-        const otherPayments = (existing.traitement.versements || [])
-          .filter((v) => v.id !== idNum)
-          .reduce((sum, v) => sum + (Number(v.montant) || 0), 0);
-        const maxAllowed = Math.max(0, (existing.traitement.prixTotal || 0) - otherPayments);
-        if (parsed > maxAllowed + 0.001) {
+      const updateData = {};
+      if (montant !== undefined) {
+        const parsed = parseFloat(montant);
+        if (isNaN(parsed) || parsed <= 0) {
           return NextResponse.json(
-            {
-              error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour ce traitement (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
-            },
+            { error: "Le montant doit être un nombre strictement supérieur à 0" },
             { status: 400 }
           );
         }
-      } else if (existing.consultation) {
-        const otherPayments = (existing.consultation.paiements || [])
-          .filter((p) => p.id !== idNum)
-          .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
-        const maxAllowed = Math.max(0, (existing.consultation.prix || 0) - otherPayments);
-        if (parsed > maxAllowed + 0.001) {
-          return NextResponse.json(
-            {
-              error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour cette consultation (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
-            },
-            { status: 400 }
-          );
+
+        if (existing.traitement) {
+          const otherPayments = (existing.traitement.versements || [])
+            .filter((v) => v.id !== idNum)
+            .reduce((sum, v) => sum + (Number(v.montant) || 0), 0);
+          const maxAllowed = Math.max(0, (existing.traitement.prixTotal || 0) - otherPayments);
+          if (parsed > maxAllowed + 0.001) {
+            return NextResponse.json(
+              {
+                error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour ce traitement (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
+              },
+              { status: 400 }
+            );
+          }
+        } else if (existing.consultation) {
+          const otherPayments = (existing.consultation.paiements || [])
+            .filter((p) => p.id !== idNum)
+            .reduce((sum, p) => sum + (Number(p.montant) || 0), 0);
+          const maxAllowed = Math.max(0, (existing.consultation.prix || 0) - otherPayments);
+          if (parsed > maxAllowed + 0.001) {
+            return NextResponse.json(
+              {
+                error: `Le montant (${parsed.toLocaleString("fr-FR")} DZD) dépasse le maximum autorisé pour cette consultation (${maxAllowed.toLocaleString("fr-FR")} DZD)`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        updateData.montant = parsed;
+      }
+
+      if (note !== undefined) {
+        updateData.note = note?.trim() || null;
+      }
+
+      if (date) {
+        const parsedDate = new Date(date);
+        if (!isNaN(parsedDate.getTime())) {
+          updateData.date = parsedDate;
         }
       }
 
-      updateData.montant = parsed;
-    }
-
-    if (note !== undefined) {
-      updateData.note = editedPaymentNote(existing.note, note);
-    }
-
-    if (date) {
-      const parsedDate = new Date(date);
-      if (!isNaN(parsedDate.getTime())) {
-        updateData.date = parsedDate;
-      }
-    }
-
-    const updated = await prisma.paiement.update({
-      where: { id: idNum },
-      data: updateData,
-      include: {
-        patient: { select: { id: true, nom: true, telephone: true } },
-        traitement: {
-          select: {
-            id: true,
-            description: true,
-            dent: true,
-            prixTotal: true,
-            statut: true,
+      const updated = await tx.paiement.update({
+        where: { id: idNum },
+        data: updateData,
+        include: {
+          patient: { select: { id: true, nom: true, telephone: true } },
+          traitement: {
+            select: {
+              id: true,
+              description: true,
+              dent: true,
+              prixTotal: true,
+              statut: true,
+            },
+          },
+          consultation: {
+            select: {
+              id: true,
+              createdAt: true,
+              motifDeConsultation: true,
+              prix: true,
+            },
           },
         },
-        consultation: {
-          select: {
-            id: true,
-            createdAt: true,
-            motifDeConsultation: true,
-            prix: true,
-          },
-        },
-      },
+      });
+
+      return NextResponse.json(updated);
     });
-
-    return NextResponse.json(updated);
   } catch (error) {
+    if (error instanceof PaymentError) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("PUT /api/versements error:", error);
     return NextResponse.json(
       { error: "Erreur lors de la modification du versement: " + error.message },
