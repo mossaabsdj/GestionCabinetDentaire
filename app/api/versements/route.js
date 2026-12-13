@@ -1,3 +1,4 @@
+import { editedPaymentNote } from "@/lib/visit-payments.mjs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -331,7 +332,7 @@ export async function PUT(req) {
     }
 
     if (note !== undefined) {
-      updateData.note = note ? note.trim() : null;
+      updateData.note = editedPaymentNote(existing.note, note);
     }
 
     if (date) {

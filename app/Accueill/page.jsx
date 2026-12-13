@@ -675,54 +675,7 @@ export default function DashboardPage() {
           </Card>
         </motion.div>
 
-        {/* === MONTHLY STATS === */}
-        <motion.div variants={fadeIn} className="mt-10 lg:col-span-2">
-          <Card className="border border-gray-200">
-            <CardHeader className="flex justify-between items-center">
-              <div>
-                <CardTitle className="text-lg font-semibold text-gray-900">
-                  Statistiques mensuelles
-                </CardTitle>
-                <CardDescription className="text-sm text-gray-600">
-                  {monthNames[mounthofstats - 1]}{" "}
-                  {mounthlystats.year || new Date().getFullYear()}
-                </CardDescription>
-              </div>
-              <NativeSelect
-                value={mounthofstats}
-                onChange={(e) => setmounthofstats(Number(e.target.value))}
-                className="w-40"
-              >
-                {monthNames.map((m, i) => (
-                  <option key={i} value={i + 1}>
-                    {m}
-                  </option>
-                ))}
-              </NativeSelect>
-            </CardHeader>
-            <CardContent className="h-80">
-              {monthLoading ? (
-                <div className="h-full flex items-center justify-center">
-                  <Skeleton className="h-64 w-full bg-gray-200" />
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyChartData} barSize={60}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis
-                      dataKey="name"
-                      stroke="#6b7280"
-                      style={{ fontSize: "12px" }}
-                    />
-                    <YAxis stroke="#6b7280" style={{ fontSize: "12px" }} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Bar dataKey="value" fill="#9333ea" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-        </motion.div>
+      
       </motion.div>
     </div>
   );

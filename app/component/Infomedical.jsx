@@ -1,4 +1,5 @@
 "use client";
+import { belongsToVisit } from "@/lib/visit-payments.mjs";
 import Swal from "sweetalert2";
 
 import { useState, useEffect, useRef } from "react";
@@ -47,33 +48,7 @@ function getTreatmentSessionVersement(ct, visit) {
   if (!ct?.traitement?.versements || !visit?.createdAt) {
     return { montant: 0, note: null };
   }
-  const visitTime = new Date(visit.createdAt).getTime();
-
-  let matches = ct.traitement.versements.filter(
-    (v) => v.note && visit.id && v.note.includes(`#${visit.id}`),
-  );
-
-  if (matches.length === 0) {
-    matches = ct.traitement.versements.filter((v) => {
-      const vTime = v.date ? new Date(v.date).getTime() : NaN;
-      if (!isNaN(vTime) && Math.abs(vTime - visitTime) <= 300000) return true;
-      const vCreatedTime = v.createdAt ? new Date(v.createdAt).getTime() : NaN;
-      if (!isNaN(vCreatedTime) && Math.abs(vCreatedTime - visitTime) <= 300000)
-        return true;
-      return false;
-    });
-  }
-
-  if (matches.length === 0) {
-    const sameDayVersements = ct.traitement.versements.filter(
-      (v) =>
-        isSameDate(v.date, visit.createdAt) ||
-        isSameDate(v.createdAt, visit.createdAt),
-    );
-    if (sameDayVersements.length === 1) {
-      matches = sameDayVersements;
-    }
-  }
+  const matches = ct.traitement.versements.filter((v) => belongsToVisit(v, visit.id));
 
   const montant = matches.reduce((sum, v) => sum + (Number(v.montant) || 0), 0);
   const rawNote = matches

@@ -1,3 +1,4 @@
+import { paymentFilterForVisit, belongsToVisit } from "@/lib/visit-payments.mjs";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import fs from "fs";
@@ -560,64 +561,8 @@ export async function DELETE(req) {
         (Math.abs(trTime - consultTime) <= 15 * 60 * 1000 ||
           Math.abs(trTime - ctTime) <= 2 * 60 * 1000);
 
-      if (isCreatedInThisVisit) {
+      if (isCreatedInThisVisit && tr.versements.every((v) => belongsToVisit(v, consultId))) {
         createdTraitementsToDelete.push(tr);
-      }
-    }
-
-    const createdTraitementIds = new Set(
-      createdTraitementsToDelete.map((t) => t.id)
-    );
-
-    // 3. Identify payments (versements) belonging to this consultation
-    const paymentsToDeleteIds = new Set();
-
-    // A. All payments on created treatments
-    for (const tr of createdTraitementsToDelete) {
-      (tr.versements || []).forEach((v) => paymentsToDeleteIds.add(v.id));
-    }
-
-    // B. Direct payments attached to this consultation
-    const directConsultationPayments = await prisma.paiement.findMany({
-      where: { consultationId: consultId },
-      select: { id: true },
-    });
-    directConsultationPayments.forEach((p) => paymentsToDeleteIds.add(p.id));
-
-    // B. Tag-based payments for this patient (e.g. note contains "#consultId")
-    const tagMatches = await prisma.paiement.findMany({
-      where: {
-        patientId: consultation.patientId,
-        note: { contains: `#${consultId}` },
-      },
-      select: { id: true },
-    });
-    tagMatches.forEach((p) => paymentsToDeleteIds.add(p.id));
-
-    // C. Session payments on existing treatments
-    for (const ct of consultation.consultationsTraitement || []) {
-      const tr = ct.traitement;
-      if (!tr || createdTraitementIds.has(tr.id)) continue;
-
-      for (const v of tr.versements || []) {
-        if (paymentsToDeleteIds.has(v.id)) continue;
-
-        // Note contains consultation ID
-        if (v.note && v.note.includes(`#${consultId}`)) {
-          paymentsToDeleteIds.add(v.id);
-          continue;
-        }
-
-        // Timestamp match within 5 minutes of consultation or ct link
-        const vTime = new Date(v.createdAt || v.date).getTime();
-        const ctTime = new Date(ct.createdAt).getTime();
-        if (
-          (!isNaN(vTime) && !isNaN(consultTime) && Math.abs(vTime - consultTime) <= 5 * 60 * 1000) ||
-          (!isNaN(vTime) && !isNaN(ctTime) && Math.abs(vTime - ctTime) <= 5 * 60 * 1000)
-        ) {
-          paymentsToDeleteIds.add(v.id);
-          continue;
-        }
       }
     }
 
@@ -642,13 +587,10 @@ export async function DELETE(req) {
     rdvTagMatches.forEach((r) => rendezVousToDeleteIds.add(r.id));
 
     // 5. Execute deletion in atomic transaction
-    await prisma.$transaction(async (tx) => {
-      // Delete versements
-      if (paymentsToDeleteIds.size > 0) {
-        await tx.paiement.deleteMany({
-          where: { id: { in: Array.from(paymentsToDeleteIds) } },
-        });
-      }
+    const deletedPaymentsCount = await prisma.$transaction(async (tx) => {
+      const payments = await tx.paiement.deleteMany({
+        where: paymentFilterForVisit(consultation.patientId, consultId),
+      });
 
       // Delete Ordonnance and items
       await tx.ordonnanceItem.deleteMany({
@@ -702,19 +644,16 @@ export async function DELETE(req) {
 
       // Delete treatments created in this consultation
       for (const tr of createdTraitementsToDelete) {
-        await tx.paiement.deleteMany({
-          where: { traitementId: tr.id },
-        });
-        await tx.consultationTraitement.deleteMany({
-          where: { traitementId: tr.id },
-        });
-        await tx.rendezVous.deleteMany({
-          where: { traitementId: tr.id },
-        });
-        await tx.traitement.delete({
-          where: { id: tr.id },
+        // Recheck inside the transaction in case another visit or payment was added.
+        await tx.traitement.deleteMany({
+          where: {
+            id: tr.id,
+            consultationsTraitement: { none: {} },
+            versements: { none: {} },
+          },
         });
       }
+      return payments.count;
     });
 
     // 6. Safe cleanup of physical files from disk (best effort)
@@ -741,7 +680,7 @@ export async function DELETE(req) {
     return NextResponse.json({
       message: "Consultation et toutes ses données associées supprimées avec succès",
       deletedTreatmentsCount: createdTraitementsToDelete.length,
-      deletedPaymentsCount: paymentsToDeleteIds.size,
+      deletedPaymentsCount,
     });
   } catch (error) {
     console.error("DELETE consultation error:", error);
